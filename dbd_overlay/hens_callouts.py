@@ -29,6 +29,16 @@ class HensMap:
     def display_name(self) -> str:
         return self.names[0]
 
+    @property
+    def aliases(self) -> list[str]:
+        aliases = [*self.names]
+        if self.realm not in aliases:
+            aliases.append(self.realm)
+        realm_map_name = f"{self.realm} - {self.display_name}"
+        if self.realm != self.display_name and realm_map_name not in aliases:
+            aliases.append(realm_map_name)
+        return aliases
+
 
 @dataclass(frozen=True)
 class HensImportSummary:
@@ -80,17 +90,112 @@ def _corrected_aliases(names: list[str], display_name: str) -> list[str]:
     return aliases
 
 
-def _parse_hens_maps(js: str) -> list[HensMap]:
+def _find_matching(text: str, start: int, opening: str, closing: str) -> int:
+    depth = 0
+    quote_char = ""
+    escaped = False
+    for index in range(start, len(text)):
+        char = text[index]
+        if quote_char:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote_char:
+                quote_char = ""
+            continue
+        if char in {'"', "'"}:
+            quote_char = char
+        elif char == opening:
+            depth += 1
+        elif char == closing:
+            depth -= 1
+            if depth == 0:
+                return index
+    return -1
+
+
+def _parse_js_key(text: str, index: int) -> tuple[str, int] | None:
+    while index < len(text) and text[index] in " \r\n\t,":
+        index += 1
+    if index >= len(text) or text[index] == "}":
+        return None
+    if text[index] == '"':
+        end = index + 1
+        escaped = False
+        while end < len(text):
+            char = text[end]
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                break
+            end += 1
+        if end >= len(text):
+            return None
+        return json.loads(text[index : end + 1]), end + 1
+    match = re.match(r"[A-Za-z_$][\w$]*", text[index:])
+    if not match:
+        return None
+    return match.group(0), index + len(match.group(0))
+
+
+def _parse_flat_hens_maps(js: str) -> list[HensMap]:
     pattern = re.compile(r'\{realm:"(?P<realm>.*?)",names:\[(?P<names>.*?)\],image:"(?P<image>.*?)"\}')
     maps: list[HensMap] = []
-    seen: set[str] = set()
     for match in pattern.finditer(js):
-        image = match.group("image")
-        if image in seen:
-            continue
-        seen.add(image)
         names = _correct_map_names(json.loads(f'[{match.group("names")}]'))
+        image = match.group("image")
         maps.append(HensMap(realm=match.group("realm"), names=names, image=image))
+    return maps
+
+
+def _parse_grouped_hens_maps(js: str) -> list[HensMap]:
+    object_match = re.search(r"const\s+\w+\s*=\s*\{", js)
+    if not object_match:
+        return []
+    object_start = object_match.end() - 1
+    object_end = _find_matching(js, object_start, "{", "}")
+    if object_end < 0:
+        return []
+
+    body = js[object_start + 1 : object_end]
+    item_pattern = re.compile(r'\{names:\[(?P<names>.*?)\],image:"(?P<image>.*?)"\}')
+    maps: list[HensMap] = []
+    index = 0
+    while index < len(body):
+        parsed = _parse_js_key(body, index)
+        if not parsed:
+            break
+        realm, index = parsed
+        while index < len(body) and body[index].isspace():
+            index += 1
+        if index >= len(body) or body[index] != ":":
+            break
+        index += 1
+        while index < len(body) and body[index].isspace():
+            index += 1
+        if index >= len(body) or body[index] != "[":
+            break
+        array_end = _find_matching(body, index, "[", "]")
+        if array_end < 0:
+            break
+        for match in item_pattern.finditer(body[index + 1 : array_end]):
+            names = _correct_map_names(json.loads(f'[{match.group("names")}]'))
+            maps.append(HensMap(realm=realm, names=names, image=match.group("image")))
+        index = array_end + 1
+    return maps
+
+
+def _parse_hens_maps(js: str) -> list[HensMap]:
+    maps: list[HensMap] = []
+    seen: set[str] = set()
+    for item in [*_parse_grouped_hens_maps(js), *_parse_flat_hens_maps(js)]:
+        if item.image in seen:
+            continue
+        seen.add(item.image)
+        maps.append(item)
     return maps
 
 
@@ -165,7 +270,7 @@ def import_hens_callouts(
             json.dumps(
                 {
                     "name": item.display_name,
-                    "aliases": item.names,
+                    "aliases": item.aliases,
                     "realm": item.realm,
                     "source": CALLOUTS_URL,
                     "source_image": item.image,

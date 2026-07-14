@@ -1,5 +1,10 @@
 # Changelog
 
+## Beta 2.57
+
+- Fixed the Hens callout importer so the current realm-grouped page bundle includes Hawkins National Laboratory / The Underground Complex.
+- Added realm-based aliases to imported Hens map metadata so OCR can match full realm-map text.
+
 ## Beta 2.56
 
 - Renamed the top Escape Streak lobby field to `Current lobby code` and made it read-only.
