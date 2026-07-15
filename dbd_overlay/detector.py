@@ -39,6 +39,22 @@ def _clean(value: str) -> str:
     return " ".join("".join(ch.lower() for ch in value if ch.isalnum() or ch.isspace()).split())
 
 
+def _candidate_score(cleaned_text: str, candidate: str, asset_name: str) -> float:
+    cleaned_candidate = _clean(candidate)
+    cleaned_name = _clean(asset_name)
+    if not cleaned_candidate:
+        return 0.0
+
+    score = SequenceMatcher(None, cleaned_text, cleaned_candidate).ratio()
+    if cleaned_candidate in cleaned_text:
+        if cleaned_candidate == cleaned_name:
+            return max(score, 0.99)
+        if cleaned_name and cleaned_name in cleaned_candidate:
+            return max(score, 0.985)
+        return max(score, 0.82)
+    return score
+
+
 class DetectionWorker:
     def __init__(
         self,
@@ -151,9 +167,7 @@ class DetectionWorker:
         for asset in self.library.all_assets():
             candidates = asset.aliases or [asset.name]
             for candidate in candidates:
-                score = SequenceMatcher(None, cleaned, _clean(candidate)).ratio()
-                if _clean(candidate) in cleaned:
-                    score = max(score, 0.95)
+                score = _candidate_score(cleaned, candidate, asset.name)
                 if score > best_score:
                     best_name = asset.name
                     best_score = score

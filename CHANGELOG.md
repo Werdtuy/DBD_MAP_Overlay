@@ -1,5 +1,9 @@
 # Changelog
 
+## Beta 2.58
+
+- Fixed OCR scoring so realm-only aliases no longer override the specific map name when multiple maps share the same realm.
+
 ## Beta 2.57
 
 - Fixed the Hens callout importer so the current realm-grouped page bundle includes Hawkins National Laboratory / The Underground Complex.
