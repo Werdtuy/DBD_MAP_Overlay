@@ -1,5 +1,10 @@
 # Changelog
 
+## Beta 2.59
+
+- Added an OCR noise guard so short fuzzy text like `arate et` cannot falsely update the overlay to a map.
+- Improved OCR normalization for Léry's Memorial Institute so shortened text like `LERY'S MEM. INSTITUTE` detects Treatment Theatre.
+
 ## Beta 2.58
 
 - Fixed OCR scoring so realm-only aliases no longer override the specific map name when multiple maps share the same realm.

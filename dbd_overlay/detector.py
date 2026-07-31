@@ -7,6 +7,7 @@ from queue import Empty, Queue
 import threading
 import time
 from typing import Callable
+import unicodedata
 
 from PIL import Image, ImageChops, ImageStat
 
@@ -35,8 +36,22 @@ class DetectionResult:
 
 
 def _clean(value: str) -> str:
+    if "Ã" in value or "Â" in value:
+        try:
+            value = value.encode("latin1").decode("utf-8")
+        except UnicodeError:
+            pass
+    value = unicodedata.normalize("NFKD", value)
+    value = "".join(ch for ch in value if not unicodedata.combining(ch))
     value = value.replace("|", "I")
-    return " ".join("".join(ch.lower() for ch in value if ch.isalnum() or ch.isspace()).split())
+    tokens = "".join(ch.lower() for ch in value if ch.isalnum() or ch.isspace()).split()
+    token_fixes = {"lrys": "lerys", "mem": "memorial"}
+    tokens = [token_fixes.get(token, token) for token in tokens]
+    return " ".join(tokens)
+
+
+def _tokens(value: str) -> set[str]:
+    return {token for token in _clean(value).split() if len(token) >= 3}
 
 
 def _candidate_score(cleaned_text: str, candidate: str, asset_name: str) -> float:
@@ -45,14 +60,25 @@ def _candidate_score(cleaned_text: str, candidate: str, asset_name: str) -> floa
     if not cleaned_candidate:
         return 0.0
 
-    score = SequenceMatcher(None, cleaned_text, cleaned_candidate).ratio()
     if cleaned_candidate in cleaned_text:
+        score = SequenceMatcher(None, cleaned_text, cleaned_candidate).ratio()
         if cleaned_candidate == cleaned_name:
             return max(score, 0.99)
         if cleaned_name and cleaned_name in cleaned_candidate:
             return max(score, 0.985)
         return max(score, 0.82)
-    return score
+
+    text_tokens = set(cleaned_text.split())
+    candidate_tokens = _tokens(candidate)
+    name_tokens = _tokens(asset_name)
+    shared_tokens = text_tokens & candidate_tokens
+    if not shared_tokens:
+        return 0.0
+
+    score = SequenceMatcher(None, cleaned_text, cleaned_candidate).ratio()
+    if shared_tokens & name_tokens:
+        return score
+    return min(score, 0.7)
 
 
 class DetectionWorker:
