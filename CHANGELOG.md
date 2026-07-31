@@ -1,5 +1,10 @@
 # Changelog
 
+## Beta 2.61
+
+- Fixed monitor ordering so the selected display matches between the overlay, OCR capture region, and OCR scan box.
+- Locked saved/manual OCR regions to the selected monitor when changing displays, including multi-monitor layouts with negative coordinates.
+
 ## Beta 2.60
 
 - Show the raw OCR text and best confidence in the OCR output panel even when no map match is confident enough.

@@ -1636,6 +1636,10 @@ class OverlayQtApp(QMainWindow):
     def _set_monitor(self, index: int) -> None:
         self.config.overlay.monitor_index = max(0, index)
         self.overlay.refresh_settings()
+        if hasattr(self, "region_entries"):
+            region = active_ocr_region(self.config)
+            self.config.detection.ocr_region = region
+            self._set_region_entries(region)
         self._save_later()
 
     def _set_opacity(self, value: float) -> None:
@@ -2090,7 +2094,11 @@ class OverlayQtApp(QMainWindow):
             self._save_later()
             return region
         self._save_region()
-        return self.config.detection.ocr_region
+        region = active_ocr_region(self.config)
+        self.config.detection.ocr_region = region
+        self._set_region_entries(region)
+        self._save_later()
+        return region
 
     def _display_ocr_region(self, region: list[int]) -> list[int]:
         if len(region) < 4:

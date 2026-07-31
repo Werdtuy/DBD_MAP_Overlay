@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import logging
+import re
 
 try:
     import win32gui
@@ -42,6 +43,13 @@ def _normalize_process_name(value: str) -> str:
 
 DEFAULT_GAME_TITLES = {"dead by daylight"}
 DEFAULT_GAME_PROCESSES = {"deadbydaylight", "deadbydaylight-win64-shipping"}
+
+
+def _monitor_sort_key(monitor: Monitor) -> tuple[int, int]:
+    match = re.search(r"display(\d+)$", monitor.name, re.IGNORECASE)
+    if match:
+        return (0, int(match.group(1)))
+    return (1, 0)
 
 
 class FocusGate:
@@ -156,7 +164,7 @@ def get_monitors() -> list[Monitor]:
         except Exception:
             monitors.clear()
     if monitors:
-        return monitors
+        return sorted(monitors, key=_monitor_sort_key)
     try:
         import mss
 

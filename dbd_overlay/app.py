@@ -918,6 +918,10 @@ class OverlayApp:
     def _set_monitor(self, value: str) -> None:
         self.config.overlay.monitor_index = max(0, self._monitor_names.index(value))
         self.overlay.refresh_settings()
+        if hasattr(self, "region_entries"):
+            region = active_ocr_region(self.config)
+            self.config.detection.ocr_region = region
+            self._set_region_entries(region)
         self._save_later()
 
     def _set_opacity(self, value: float) -> None:
@@ -1071,7 +1075,8 @@ class OverlayApp:
             self._set_region_entries(active_ocr_region(self.config))
             return
         try:
-            self.config.detection.ocr_region = [max(0, int(entry.get())) for entry in self.region_entries]
+            left, top, width, height = [int(entry.get()) for entry in self.region_entries]
+            self.config.detection.ocr_region = [left, top, max(1, width), max(1, height)]
             self._save_later()
         except ValueError:
             self.logger.warning("OCR region must contain whole numbers")
@@ -1088,7 +1093,11 @@ class OverlayApp:
             self._save_later()
             return region
         self._save_region()
-        return self.config.detection.ocr_region
+        region = active_ocr_region(self.config)
+        self.config.detection.ocr_region = region
+        self._set_region_entries(region)
+        self._save_later()
+        return region
 
     def _set_region_entries(self, region: list[int]) -> None:
         for entry, value in zip(self.region_entries, region):
