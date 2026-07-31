@@ -119,14 +119,14 @@ class DetectionWorker:
         except Empty:
             return None
 
-    def test_once(self) -> DetectionResult | None:
+    def test_once(self, *, include_unmatched: bool = True) -> DetectionResult | None:
         if not mss:
             self.logger.warning("mss is not installed; OCR test unavailable")
             return None
         screenshot = self._capture_region()
         if screenshot is None:
             return None
-        return self._detect_from_image(screenshot)
+        return self._detect_from_image(screenshot, include_unmatched=include_unmatched)
 
     def _run(self) -> None:
         if not mss:
@@ -143,8 +143,8 @@ class DetectionWorker:
                 continue
             screenshot = self._capture_region()
             if screenshot:
-                result = self._detect_from_image(screenshot)
-                if result and result.map_name != self._last_name:
+                result = self._detect_from_image(screenshot, include_unmatched=False)
+                if result and result.map_name and result.map_name != self._last_name:
                     self._last_name = result.map_name
                     self.results.put(result)
             time.sleep(interval if not self.config.detection.performance_mode else max(interval, 0.35))
@@ -160,15 +160,15 @@ class DetectionWorker:
             self.logger.debug("Screen capture failed: %s", exc)
             return None
 
-    def _detect_from_image(self, image: Image.Image) -> DetectionResult | None:
-        result = self._ocr_match(image)
+    def _detect_from_image(self, image: Image.Image, *, include_unmatched: bool = False) -> DetectionResult | None:
+        result = self._ocr_match(image, include_unmatched=include_unmatched)
         if result:
             return result
         if self.config.detection.fallback_template_matching:
             return self._template_match(image)
         return None
 
-    def _ocr_match(self, image: Image.Image) -> DetectionResult | None:
+    def _ocr_match(self, image: Image.Image, *, include_unmatched: bool = False) -> DetectionResult | None:
         if not pytesseract:
             if not self._missing_ocr_warned:
                 self.logger.warning("pytesseract is not installed; OCR unavailable")
@@ -202,6 +202,8 @@ class DetectionWorker:
             self.logger.info("OCR detected %s (%.0f%%) from '%s'", best_name, best_score * 100, raw_text)
             return DetectionResult(best_name, best_score, "ocr", raw_text)
         self.logger.debug("OCR text below threshold: '%s' (%.0f%%)", raw_text, best_score * 100)
+        if include_unmatched:
+            return DetectionResult("", best_score, "ocr", raw_text)
         return None
 
     def _template_match(self, image: Image.Image) -> DetectionResult | None:

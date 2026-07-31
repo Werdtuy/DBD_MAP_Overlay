@@ -1,5 +1,9 @@
 # Changelog
 
+## Beta 2.60
+
+- Show the raw OCR text and best confidence in the OCR output panel even when no map match is confident enough.
+
 ## Beta 2.59
 
 - Added an OCR noise guard so short fuzzy text like `arate et` cannot falsely update the overlay to a map.

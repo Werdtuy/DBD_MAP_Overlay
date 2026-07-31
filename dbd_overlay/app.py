@@ -1204,7 +1204,21 @@ class OverlayApp:
         if not result:
             if hasattr(self, "ocr_result"):
                 self.ocr_result.delete("1.0", "end")
-                self.ocr_result.insert("1.0", "Force update found no confident map match.")
+                self.ocr_result.insert("1.0", "Force update could not read OCR text.")
+            self.logger.info("Force OCR map update found no confident map match")
+            return
+        if not result.map_name:
+            if hasattr(self, "ocr_result"):
+                self.ocr_result.delete("1.0", "end")
+                self.ocr_result.insert(
+                    "1.0",
+                    (
+                        "Force update found no confident map match.\n"
+                        f"Best confidence: {result.confidence:.0%}\n"
+                        f"Source: {result.source}\n"
+                        f"Raw text: {result.raw_text or '(empty)'}"
+                    ),
+                )
             self.logger.info("Force OCR map update found no confident map match")
             return
         if result.map_name not in self.library.entries:
@@ -1231,7 +1245,18 @@ class OverlayApp:
     def _show_ocr_result(self, result: DetectionResult | None) -> None:
         self.ocr_result.delete("1.0", "end")
         if not result:
-            self.ocr_result.insert("1.0", "No confident map match detected.")
+            self.ocr_result.insert("1.0", "OCR could not read any text.")
+            return
+        if not result.map_name:
+            self.ocr_result.insert(
+                "1.0",
+                (
+                    "No confident map match detected.\n"
+                    f"Best confidence: {result.confidence:.0%}\n"
+                    f"Source: {result.source}\n"
+                    f"Raw text: {result.raw_text or '(empty)'}"
+                ),
+            )
             return
         applied = result.map_name in self.library.entries
         if applied:
