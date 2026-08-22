@@ -36,10 +36,4 @@ Startup crashes are also written to `startup_error.log` beside the executable.
 
 Global hotkeys may require running the packaged app as administrator depending on your Windows configuration.
 
-## Updates
-
-The updater is integrated into `DBDCompanionOverlay.exe`. The app does not check or install updates automatically. The top status bar shows the running beta version. Use **Check for Updates** there when you want to look for a newer package. If one exists, the app shows its changelog and lets you choose **Update** or **Not Now**. After accepting an update, reopen the app once it closes.
-
-To test an update, open an older packaged version, select **Check for Updates**, review the changelog, and choose **Update**. Reopen the app after it closes and confirm that the newer beta version appears in the top status bar.
-
 New beta downloads are published on the [GitHub Releases page](https://github.com/Werdtuy/DBD_MAP_Overlay/releases). Download `DBDCompanionOverlay.zip` when installing the app manually.
