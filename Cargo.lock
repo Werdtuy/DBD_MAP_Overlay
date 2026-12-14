@@ -157,7 +157,7 @@ dependencies = [
 
 [[package]]
 name = "dbd-companion-overlay"
-version = "2.62.0"
+version = "2.63.0"
 dependencies = [
  "anyhow",
  "base64",

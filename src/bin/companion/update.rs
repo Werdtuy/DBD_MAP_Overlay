@@ -28,10 +28,10 @@ fn version(s: &str) -> Result<f64> {
 }
 pub fn offer(v: &Value) -> Result<bool> {
     let latest = text(&v["version"]);
-    let newer = version(latest)? > 2.62;
+    let newer = version(latest)? > 2.63;
     set("version", format!("Latest: {latest}"));
     let notes = format!(
-        "Current: Beta 2.62\nLatest: {latest}\n\n{}",
+        "Current: Beta 2.63\nLatest: {latest}\n\n{}",
         text(&v["changelog"])
     );
     if !newer || v["runtime"] != "rust-qt6" || text(&v["sha256"]).len() != 64 {
@@ -154,12 +154,12 @@ fn allowlisted_update() -> Result<()> {
         .chain(["../outside", "config/settings.json"])
     {
         zip.start_file(name, zip::write::SimpleFileOptions::default())?;
-        zip.write_all(br#"{"runtime":"rust-qt6","version":"Beta 2.62"}"#)?;
+        zip.write_all(br#"{"runtime":"rust-qt6","version":"Beta 2.63"}"#)?;
     }
     let buf = zip.finish()?.into_inner();
     let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
     fs::create_dir(&root)?;
-    extract(&buf, &root, "Beta 2.62")?;
+    extract(&buf, &root, "Beta 2.63")?;
     assert!(!root.join("config").exists());
     assert!(root.join("platforms/qwindows.dll").is_file());
     for name in FILES {

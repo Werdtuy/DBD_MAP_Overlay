@@ -13,7 +13,7 @@ static QWidget* root;
 static void add(QString id,QString spec,QString text){
  auto a=spec.split(' ');auto parent=widgets.value(a[0]);auto kind=a[1];
  QWidget*w=nullptr;
- if(kind=="root"){root=w=new Root;w->setWindowTitle("DBD Companion Overlay");w->resize(1380,820);w->setMinimumSize(1090,700);w->setStyleSheet(text);}
+ if(kind=="root"){root=w=new Root;w->setWindowIcon(app->windowIcon());w->setWindowTitle("DBD Companion Overlay");w->resize(1380,820);w->setMinimumSize(1090,700);w->setStyleSheet(text);}
  else if(kind=="overlay"){w=new QWidget(nullptr,Qt::Tool|Qt::FramelessWindowHint|Qt::WindowStaysOnTopHint|Qt::WindowTransparentForInput|Qt::WindowDoesNotAcceptFocus);w->setAttribute(Qt::WA_TranslucentBackground);w->setAttribute(Qt::WA_ShowWithoutActivating);}
  else if(kind=="scroll"){auto s=new QScrollArea;s->setWidgetResizable(true);w=s;}
  else if(kind=="stack")w=new QStackedWidget;
@@ -65,7 +65,10 @@ extern "C" __declspec(dllexport) void pixels(const char* id,const uchar* rgba,in
 }
 extern "C" __declspec(dllexport) const char* qt(const char* op,const char* key,const char* arg){
  QString cmd=QString::fromUtf8(op),id=QString::fromUtf8(key),v=QString::fromUtf8(arg);
- if(cmd=="init"){app=new QApplication(argc,argv);app->setQuitOnLastWindowClosed(false);app->setWindowIcon(QIcon(glyph("brand",amber,48)));return "";}
+ if(cmd=="init"){app=new QApplication(argc,argv);app->setQuitOnLastWindowClosed(false);QPixmap logo;
+ if(!logo.loadFromData(QByteArray::fromBase64(v.toLatin1()),"PNG"))return "missing icon";
+ QIcon icon;for(int size:{16,20,24,32,40,48,64,128,256})icon.addPixmap(logo.scaled(size,size,Qt::KeepAspectRatio,Qt::SmoothTransformation));
+ app->setWindowIcon(icon);return "";}
  if(cmd=="end"){auto top=app->topLevelWidgets();widgets.clear();for(auto w:top)if(w==root||w->windowType()==Qt::Tool)w->hide();delete root;delete app;return "";}
  if(cmd.startsWith("add ")){add(id,cmd.mid(4),v);return "";}
  if(cmd=="next"){

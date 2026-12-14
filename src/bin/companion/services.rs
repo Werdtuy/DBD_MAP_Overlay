@@ -236,7 +236,7 @@ fn activate(key: &str) -> Result<Value> {
     let details = request(
         "POST",
         &format!("{}/activate", server("license_config.json")?),
-        Some(&json!({"license_key":key,"device_id":device,"app_version":"Beta 2.62"})),
+        Some(&json!({"license_key":key,"device_id":device,"app_version":"Beta 2.63"})),
     )?;
     let updated = activation_state(stored(), key, details)?;
     save(Path::new("config/license.json"), &updated)?;
@@ -455,66 +455,72 @@ pub fn update_token() -> String {
     std::env::var("DBD_OVERLAY_GITHUB_TOKEN")
         .unwrap_or_else(|_| text(&cfg["github_token"]).to_string())
 }
-fn parse_maps(js: &str) -> Result<Vec<Value>> {
-    let re = regex::Regex::new(
-        r#"(?:"([^"]+)"|([A-Za-z_$][\w$]*))\s*:\s*\[\s*\{names:|\{(?:realm:"([^"]+)",)?names:\[([^\]]*)\],image:"([^"]+)"\}"#,
-    )?;
-    let mut realm = String::new();
+fn parse_maps(html: &str) -> Result<Vec<Value>> {
+    let heading =
+        regex::Regex::new(r#"(?s)<h2\b[^>]*class="realm-name\b[^"]*"[^>]*>.*?</span>\s*([^<]+)"#)?;
+    let card = regex::Regex::new(r#"(?s)<li\b[^>]*\bdata-map=[^>]*>(.*?)</li>"#)?;
+    let image = regex::Regex::new(r#"<img\b[^>]*\bdata-style="classic"[^>]*>"#)?;
+    let src = regex::Regex::new(r#"\ssrc="(/_astro/[\w.-]+\.(?:webp|gif|png))""#)?;
+    let title = regex::Regex::new(r#"class="map-name"[^>]*>([^<]+)"#)?;
+    let decode = |s: &str| {
+        s.trim()
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&")
+    };
     let mut out = vec![];
     let mut seen = std::collections::HashSet::new();
-    let mut offset = 0;
-    while let Some(cap) = re.captures_at(js, offset) {
-        let m = cap.get(0).unwrap();
-        offset = m.end();
-        if let Some(r) = cap.get(1).or_else(|| cap.get(2)) {
-            realm = r.as_str().into();
-            offset -= "{names:".len();
+    for section in html.split("</section>") {
+        let Some(h) = heading.captures(section) else {
             continue;
-        }
-        let group = cap.get(3).map_or(realm.as_str(), |r| r.as_str());
-        if group.is_empty() {
-            continue;
-        }
-        let mut names: Vec<String> = serde_json::from_str(&format!("[{}]", &cap[4]))?;
-        if names.is_empty() || !seen.insert(cap[5].to_string()) {
-            continue;
-        }
-        for n in &mut names {
-            if matches!(
-                n.to_lowercase().as_str(),
-                "rancid abbatioar" | "rancid abbatoir"
-            ) {
-                *n = "Rancid Abattoir".into();
+        };
+        let group = decode(&h[1]);
+        for c in card.captures_iter(section) {
+            let Some(tag) = image.find(&c[1]) else {
+                continue;
+            };
+            let Some(path) = src.captures(tag.as_str()) else {
+                continue;
+            };
+            let Some(label) = title.captures(&c[1]) else {
+                continue;
+            };
+            let name = decode(&label[1]);
+            if !seen.insert(path[1].to_owned()) {
+                continue;
             }
+            let mut names = vec![name.clone(), group.clone(), format!("{group} - {name}")];
+            if let Some((_, legacy)) = legacy_location(&name) {
+                names.push(legacy.into());
+            }
+            out.push(json!({"name":name,"aliases":names,"realm":group,"source":SITE,"source_image":&path[1],"source_url":format!("https://hens333.com{}",&path[1]),"credit":"Callout images by Lethia and diesermerlin. Original page by Broosley and Evo, modified by Zexov."}));
         }
-        let name = names[0].clone();
-        names.push(group.into());
-        names.push(format!("{group} - {name}"));
-        let url = format!(
-            "https://hens333.com/img/dbd/callouts/{}",
-            cap[5]
-                .split('/')
-                .map(|v| urlencoding::encode(v))
-                .collect::<Vec<_>>()
-                .join("/")
-        );
-        out.push(json!({"name":name,"aliases":names,"realm":group,"source":SITE,"source_image":&cap[5],"source_url":url,"credit":"Images made by Lethia; Hens callouts page modified by Zexov from the original build by Broosley and Evo."}));
     }
-    ensure!(!out.is_empty(), "No callouts in Hens manifest");
+    ensure!(
+        !out.is_empty(),
+        "No classic maps found on the Hens callouts page"
+    );
     Ok(out)
+}
+fn legacy_location(name: &str) -> Option<(&'static str, &'static str)> {
+    Some(match name {
+        "Father Campbell's Chapel" => ("Crotus Prenn Asylum", "Father Campbells Chapel"),
+        "The Shattered Square" => ("Decimated Borgo", "Shattered Square"),
+        "Dead Dawg Saloon" => ("Grave of Glennvale", "Dead Dawg Saloon"),
+        "RPD East Wing" => ("Raccoon City", "Police Station East Wing"),
+        "RPD West Wing" => ("Raccoon City", "Police Station West Wing"),
+        "Badham Preschool" => ("Badham", "Preschool I"),
+        "Badham Preschool II" => ("Badham", "Preschool II"),
+        "Badham Preschool III" => ("Badham", "Preschool III"),
+        "Badham Preschool IV" => ("Badham", "Preschool IIIV"),
+        "Badham Preschool V" => ("Badham", "Preschool V"),
+        "Freddy Fazbear's Pizza" => ("Withered Isle", "Freddy Fazbears Pizza"),
+        _ => return None,
+    })
 }
 pub fn hens(dir: &Path, force: bool) -> Result<Value> {
     let page = String::from_utf8(http("GET", SITE, None, "")?)?;
-    let script = regex::Regex::new(r"_app/immutable/nodes/4\.[\w-]+\.js")?
-        .find(&page)
-        .context("Hens page bundle missing")?;
-    let js = String::from_utf8(http(
-        "GET",
-        &format!("https://hens333.com/{}", script.as_str()),
-        None,
-        "",
-    )?)?;
-    let maps = parse_maps(&js)?;
+    let maps = parse_maps(&page)?;
     let clean = |v: &str| {
         v.replace(['<', '>', ':', '"', '/', '\\', '|', '?', '*'], "_")
             .trim_matches([' ', '.'])
@@ -526,6 +532,22 @@ pub fn hens(dir: &Path, force: bool) -> Result<Value> {
         let realm = clean(text(&item["realm"]));
         let name = clean(text(&item["name"]));
         ensure!(!realm.is_empty() && !name.is_empty(), "Invalid map name");
+        if !force {
+            if let Some((old_group, old_name)) = legacy_location(&name) {
+                if base
+                    .join(old_group)
+                    .join(format!("{old_name}.webp"))
+                    .is_file()
+                {
+                    continue;
+                }
+            }
+            if name == "Midwich Elementary School"
+                && base.join(&realm).join(format!("{name}.gif")).is_file()
+            {
+                continue;
+            }
+        }
         let folder = base.join(realm);
         fs::create_dir_all(&folder)?;
         let ext = text(&item["source_image"])
@@ -562,9 +584,31 @@ pub fn hens(dir: &Path, force: bool) -> Result<Value> {
 }
 #[test]
 fn formats() {
-    let m=parse_maps(r#"const z={"Realm A":[{names:["One"],image:"a/1.webp"},{names:["Two"],image:"a/2.webp"}],B:[{names:["Three"],image:"b/3.webp"}]};{realm:"C",names:["Four"],image:"c/4.webp"}"#).unwrap();
-    assert_eq!(m.len(), 4);
-    assert_eq!(m[2]["realm"], "B");
+    let html = r#"<section><h2 class="realm-name label"><span></span>Léry&#39;s<span>1</span></h2>
+ <li data-map="one"><img src="/_astro/dark.webp" data-style="dark"><img data-style="classic" src="/_astro/one.hash.webp"><span class="map-name">Father Campbell&#39;s Chapel</span></li>
+ <li data-map="two"><img src="https://invalid.example/x.webp" data-style="classic"><span class="map-name">Bad</span></li></section>"#;
+    let m = parse_maps(html).unwrap();
+    assert_eq!(m.len(), 1);
+    assert_eq!(m[0]["realm"], "Léry's");
+    assert_eq!(m[0]["name"], "Father Campbell's Chapel");
+    assert_eq!(
+        m[0]["source_url"],
+        "https://hens333.com/_astro/one.hash.webp"
+    );
+    assert!(parse_maps("empty").is_err());
+}
+#[test]
+#[ignore = "live Hens download"]
+fn live_hens() -> Result<()> {
+    let dir = Path::new("target/hens-test");
+    println!("{}", hens(dir, false)?);
+    let again = hens(dir, false)?;
+    println!("{again}");
+    ensure!(
+        text(&again).contains(": 0 downloaded,"),
+        "Unexpected re-download"
+    );
+    Ok(())
 }
 #[test]
 fn dpapi_roundtrip() {

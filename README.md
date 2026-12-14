@@ -1,6 +1,6 @@
 # DBD Companion Overlay
 
-Beta 2.62 is a Windows x64 overlay written in Rust with a native Qt 6 interface. It provides map selection, OCR detection, global hotkeys, profiles, escape streaks and a live preview.
+Beta 2.63 is a Windows x64 overlay written in Rust with a native Qt 6 interface. It provides map selection, OCR detection, global hotkeys, profiles, escape streaks and a live preview.
 
 ## Install or upgrade
 

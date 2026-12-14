@@ -1,6 +1,7 @@
 param([Parameter(Mandatory)][string]$Qt,[Parameter(Mandatory)][string]$Gcc,[switch]$TestOnly)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
+$env:DBD_WINDRES=(Resolve-Path "$gcc/windres.exe").Path
 $env:Path="$gcc;$pwd\local;$env:Path"
 New-Item -ItemType Directory -Force local/assets,local/config,local/platforms | Out-Null
 Copy-Item native/campfire.png,native/oak.png local/assets -Force
@@ -34,7 +35,7 @@ $tag=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encod
 @("const TAG:&str=""$tag"";",'const FILES:&[(&str,&[u8],&str)]=&[',$lines,'];') | ForEach-Object { $_ } | Set-Content "$out/payload.rs" -Encoding utf8NoBOM
 cargo rustc --locked --release --features bootstrap --bin bootstrap -- '-Clink-arg=-fuse-ld=lld'
 if ($LASTEXITCODE) {throw 'Launcher build failed'}
-$version=[ordered]@{version='Beta 2.62';runtime='rust-qt6';packaging='bootstrap-v1';changelog='Rust migration. Reopen the overlay after updating. Settings and encrypted license are backed up on first launch.'}
+$version=[ordered]@{version='Beta 2.63';runtime='rust-qt6';packaging='bootstrap-v1';changelog='Restored the Windows taskbar icon and updated Hens map downloads for the redesigned callouts page.'}
 $updater=@{repository='Werdtuy/DBD_MAP_Overlay';release_tag='latest-beta';manifest_asset='update_manifest.json';package_asset='DBDCompanionOverlay.zip';github_token=''}
 $stage=New-Item -ItemType Directory "$out/$([guid]::NewGuid())"
 Copy-Item target/release/bootstrap.exe "$stage/DBDCompanionOverlay.exe"

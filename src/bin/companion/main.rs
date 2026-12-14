@@ -1296,7 +1296,13 @@ fn launch() -> Result<()> {
     let Some(_lock) = windows::lock(if smoke { "Smoke" } else { "GUI" }) else {
         return Ok(());
     };
-    q("init", "", "");
+    use base64::Engine as _;
+    let icon = base64::engine::general_purpose::STANDARD
+        .encode(include_bytes!("../../../assets/app_icon.png"));
+    ensure!(
+        q("init", "", icon).is_empty(),
+        "Application icon could not be loaded"
+    );
     build();
     std::env::set_current_dir(root)?;
     fs::create_dir_all("config")?;

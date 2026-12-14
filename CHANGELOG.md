@@ -1,5 +1,10 @@
 # Changelog
 
+## Beta 2.63
+
+- Restored the Windows taskbar and executable icons.
+- Updated Hens map downloads for the redesigned callouts page and kept cached maps under their previous names.
+
 ## Beta 2.62
 
 - Migrated the Windows overlay to Rust and Qt 6 with a redesigned live preview and game status indicator.
