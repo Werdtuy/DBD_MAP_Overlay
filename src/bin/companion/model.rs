@@ -107,6 +107,42 @@ pub struct Asset {
     pub aliases: Vec<String>,
 }
 pub type Library = BTreeMap<String, Vec<Asset>>;
+// Keep individual names for OCR and manual selection. Only cycling uses the family.
+pub fn variant_family(name: &str) -> (&str, u8) {
+    let Some((base, suffix)) = name.rsplit_once(' ') else {
+        return (name, 0);
+    };
+    let number = match suffix {
+        "I" | "1" => 1,
+        "II" | "2" => 2,
+        "III" | "3" => 3,
+        "IV" | "4" => 4,
+        // Earlier Hens metadata misspelled the fourth Preschool layout.
+        "IIIV" if base == "Preschool" => 4,
+        "V" | "5" => 5,
+        "VI" | "6" => 6,
+        "VII" | "7" => 7,
+        "VIII" | "8" => 8,
+        "IX" | "9" => 9,
+        "X" | "10" => 10,
+        _ => return (name, 0),
+    };
+    (base, number)
+}
+pub fn same_map(a: &str, b: &str) -> bool {
+    variant_family(a)
+        .0
+        .eq_ignore_ascii_case(variant_family(b).0)
+}
+pub fn variants<'a>(lib: &'a Library, name: &str) -> Vec<(&'a str, usize)> {
+    let mut group: Vec<_> = lib
+        .iter()
+        .filter(|(key, _)| same_map(key, name))
+        .flat_map(|(key, assets)| (0..assets.len()).map(move |i| (key.as_str(), i)))
+        .collect();
+    group.sort_by_key(|(key, _)| variant_family(key).1);
+    group
+}
 pub fn library(path: &Path) -> Result<Library> {
     fn walk(dir: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
         for f in fs::read_dir(dir)? {

@@ -26,10 +26,17 @@ fn backup() -> Result<()> {
     }
     Ok(())
 }
-fn run() -> Result<i32> {
-    let exe = std::env::current_exe()?;
-    std::env::set_current_dir(exe.parent().unwrap())?;
-    backup()?;
+fn runtime(info: &serde_json::Value) -> Result<std::path::PathBuf> {
+    if let Some(active) = info["active"].as_str() {
+        let dir = Path::new(".runtime").join(uuid::Uuid::parse_str(active)?.to_string());
+        for &(name, _, _) in FILES {
+            ensure!(
+                info["components"][name] == hex::encode(Sha256::digest(fs::read(dir.join(name))?)),
+                "Invalid runtime component {name}"
+            );
+        }
+        return Ok(dir);
+    }
     let dir = Path::new(".runtime").join(TAG);
     for &(name, data, hash) in FILES {
         let path = dir.join(name);
@@ -48,10 +55,49 @@ fn run() -> Result<i32> {
             fs::remove_file(tmp)?;
         }
     }
-    let status = Command::new(dir.canonicalize()?.join("companion.exe"))
-        .args(std::env::args_os().skip(1))
-        .status()?;
-    Ok(status.code().unwrap_or(1))
+    Ok(dir)
+}
+fn run() -> Result<i32> {
+    let exe = std::env::current_exe()?;
+    std::env::set_current_dir(exe.parent().unwrap())?;
+    backup()?;
+    let version = Path::new("version.json");
+    let mut rollback = None;
+    loop {
+        let info: serde_json::Value = serde_json::from_slice(&fs::read(version)?)?;
+        let session = uuid::Uuid::new_v4().to_string();
+        let launch = (|| -> Result<_> {
+            let dir = runtime(&info)?;
+            Ok(Command::new(dir.canonicalize()?.join("companion.exe"))
+                .env("DBD_UPDATE_SESSION", &session)
+                .args(std::env::args_os().skip(1))
+                .spawn()?)
+        })();
+        let status = launch.and_then(|mut child| Ok(child.wait()?));
+        if let Some(old) = rollback.take() {
+            if !matches!(&status,Ok(s) if s.success()||s.code()==Some(73)) {
+                fs::rename(old, version)?;
+                fs::write(
+                    "update_error.log",
+                    "Update failed to start. Previous version restored.",
+                )?;
+                continue;
+            }
+        }
+        let code = status?.code().unwrap_or(1);
+        if code != 73 {
+            return Ok(code);
+        }
+        let next = Path::new(".runtime").join(&session);
+        let ready = next.join("ready.json");
+        let candidate: serde_json::Value = serde_json::from_slice(&fs::read(&ready)?)?;
+        ensure!(candidate["active"] == session, "Wrong update session");
+        runtime(&candidate)?;
+        let old = next.join("previous.json");
+        fs::copy(version, &old)?;
+        fs::rename(&ready, version)?;
+        rollback = Some(old);
+    }
 }
 fn main() {
     match run() {

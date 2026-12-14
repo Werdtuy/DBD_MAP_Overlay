@@ -1,5 +1,13 @@
 # Changelog
 
+## Beta 2.75
+
+- Future updates download only changed components and restart the overlay in place.
+- The preview opens with a waiting message, an animated campfire and a forest scene with drifting fog, rising smoke and moving foliage.
+- The variant hotkey cycles numbered layouts, including Coal Tower and Mount Ormond, even when the map library has focus.
+- Disabling automatic OCR or streak sync stops its timer. Active map GIFs keep playing while the settings window is minimized.
+- The window and taskbar use the three-panel logo.
+
 ## Beta 2.63
 
 - Restored the Windows taskbar and executable icons.

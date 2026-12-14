@@ -1,6 +1,6 @@
 # DBD Companion Overlay
 
-Beta 2.63 is a Windows x64 overlay written in Rust with a native Qt 6 interface. It provides map selection, OCR detection, global hotkeys, profiles, escape streaks and a live preview.
+Beta 2.75 is a Windows x64 overlay written in Rust with a native Qt 6 interface. It provides map selection, OCR detection, global hotkeys, profiles, escape streaks and a live preview.
 
 ## Install or upgrade
 
@@ -22,6 +22,6 @@ rustup component add llvm-tools
 ./build.ps1 -Qt C:/Qt/6.8.0/mingw_64 -Gcc C:/Qt/Tools/mingw1310_64/bin
 ```
 
-Use -TestOnly to stop after the native bridge build and Rust tests. The full build produces DBDCompanionOverlay.zip and update_manifest.json in target/migration. Only those two files are release assets. The GitHub workflow checks formatting and Rust compilation with a dummy key. It cannot publish releases.
+Use -TestOnly to stop after the native bridge build and Rust tests. The full build produces DBDCompanionOverlay.zip and update_manifest.json in target/migration. Also publish every ZIP from target/migration/components as a separate asset on the same release, with filenames unchanged. From 2.64 onward the existing launcher downloads only changed components, checks their hashes, and restarts in the original folder. Keep the launcher and version.json together. Builds 2.62 and 2.63 require a one-time replacement of DBDCompanionOverlay.exe and version.json in the original installation after closing the overlay. The GitHub workflow checks formatting and Rust compilation with a dummy key. It cannot publish releases.
 
 The earlier Python build is available at [Beta 2.61](https://github.com/Werdtuy/DBD_MAP_Overlay/releases/tag/beta-2.61).

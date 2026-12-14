@@ -186,6 +186,23 @@ impl Bindings {
         }
         Ok(out)
     }
+    pub fn variant_key(&self) -> (i32, i32) {
+        let Some((_, keys, _)) = self.0.iter().find(|(id, _, _)| *id == "cycle_variant") else {
+            return (0, 0);
+        };
+        let (mut key, mut mods) = (0, 0);
+        for &code in keys {
+            match code as u16 {
+                VK_CONTROL => mods |= 1,
+                VK_SHIFT => mods |= 2,
+                VK_MENU => mods |= 4,
+                VK_LWIN => mods |= 8,
+                _ if key == 0 => key = code,
+                _ => return (0, 0),
+            }
+        }
+        (key, mods)
+    }
     pub fn poll(&mut self, game: &Value) -> Option<&'static str> {
         let mut result = None;
         let pressed = |v: i32| unsafe { GetAsyncKeyState(v) < 0 };

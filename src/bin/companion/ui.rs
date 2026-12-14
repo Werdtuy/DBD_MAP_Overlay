@@ -119,12 +119,19 @@ pub fn build() {
     ] {
         show(id, false);
     }
+    nav(0);
+}
+
+pub fn map_panel(waiting: bool) {
     q(
         "style",
         "panel",
-        "QFrame#overlayPanel {background:rgba(0,0,0,205);border:1px solid rgba(245,174,102,110);border-radius:5px;}",
+        if waiting {
+            "QFrame#overlayPanel {background:transparent;border:none;}"
+        } else {
+            "QFrame#overlayPanel {background:rgba(0,0,0,205);border:1px solid rgba(245,174,102,110);border-radius:5px;}"
+        },
     );
-    nav(0);
 }
 
 pub fn game_status(running: bool) {

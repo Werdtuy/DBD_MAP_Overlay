@@ -236,7 +236,7 @@ fn activate(key: &str) -> Result<Value> {
     let details = request(
         "POST",
         &format!("{}/activate", server("license_config.json")?),
-        Some(&json!({"license_key":key,"device_id":device,"app_version":"Beta 2.63"})),
+        Some(&json!({"license_key":key,"device_id":device,"app_version":"Beta 2.75"})),
     )?;
     let updated = activation_state(stored(), key, details)?;
     save(Path::new("config/license.json"), &updated)?;
@@ -417,6 +417,7 @@ pub fn updates() -> Result<Value> {
         .as_str()
         .unwrap_or("DBDCompanionOverlay.zip");
     let token = update_token();
+    let mut api_assets = json!({});
     let (raw, package_url) = if token.is_empty() {
         let base = format!("https://github.com/{repo}/releases/download/{tag}");
         (
@@ -430,6 +431,11 @@ pub fn updates() -> Result<Value> {
             None,
             &token,
         )?)?;
+        if let Some(entries) = rel["assets"].as_array() {
+            for item in entries {
+                api_assets[text(&item["name"])] = item["url"].clone();
+            }
+        }
         let asset = |s: &str| {
             rel["assets"]
                 .as_array()
@@ -445,6 +451,7 @@ pub fn updates() -> Result<Value> {
     let mut manifest: Value = serde_json::from_slice(&raw)?;
     ensure!(manifest["version"].is_string(), "Missing release version");
     manifest["package_url"] = json!(package_url);
+    manifest["api_assets"] = api_assets;
     Ok(manifest)
 }
 pub fn update_token() -> String {

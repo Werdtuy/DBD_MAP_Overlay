@@ -1,4 +1,5 @@
 #include "paint.hpp"
+#include "campfire.hpp"
 static QHash<QString,QWidget*> widgets;
 static QQueue<QString> queue;
 static QEventLoop* loop; static void send(QString id,QString value={}){queue.enqueue(id+"="+value);if(loop)loop->quit();}
@@ -9,6 +10,44 @@ static char appname[]="DBDCompanionOverlay";
 static char* argv[]={appname,nullptr};
 static QApplication* app;
 static QWidget* root;
+// Only enabled tasks own a scheduled callback. Cancel queued ticks as well.
+static QHash<QString,QTimer*> jobs;
+static void schedule(const QString &id,int ms){
+ auto timer=jobs.value(id);
+ queue.removeAll(id+"=");
+ if(ms<=0){
+  if(timer){timer->stop();jobs.remove(id);timer->deleteLater();}
+  return;
+ }
+ if(!timer){
+  timer=new QTimer(app);jobs.insert(id,timer);
+  QObject::connect(timer,&QTimer::timeout,[id]{
+   if(!queue.contains(id+"="))send(id);
+  });
+ }
+ timer->start(ms);
+}
+static bool editing(QWidget *w){
+ return qobject_cast<QLineEdit*>(w)||qobject_cast<QAbstractSpinBox*>(w)||
+        (w&&qobject_cast<QAbstractSpinBox*>(w->parentWidget()));
+}
+// Intercept the configured shortcut before QListWidget runs type-to-search.
+struct VariantShortcut : QObject {
+ int key=0,mods=0;
+ bool eventFilter(QObject *receiver,QEvent *ev) override{
+  if(!key||ev->type()!=QEvent::KeyPress)return false;
+  auto w=qobject_cast<QWidget*>(receiver);
+  if(!w||w->window()!=root||editing(w)||editing(app->focusWidget()))return false;
+  auto e=static_cast<QKeyEvent*>(ev);
+  auto m=e->modifiers();
+  int flags=(m.testFlag(Qt::ControlModifier)?1:0)|(m.testFlag(Qt::ShiftModifier)?2:0)|
+            (m.testFlag(Qt::AltModifier)?4:0)|(m.testFlag(Qt::MetaModifier)?8:0);
+  if(int(e->nativeVirtualKey())!=key||mods!=flags)return false;
+  if(!e->isAutoRepeat())send("cycle_variant");
+  return true;
+ }
+};
+static VariantShortcut shortcut;
 
 static void add(QString id,QString spec,QString text){
  auto a=spec.split(' ');auto parent=widgets.value(a[0]);auto kind=a[1];
@@ -38,7 +77,7 @@ static void add(QString id,QString spec,QString text){
  if(kind=="slider"){auto s=new QSlider(Qt::Horizontal);w=s;s->setRange(a[2].toInt(),a[3].toInt());QObject::connect(s,&QSlider::valueChanged,[id](int i){send(id,QString::number(i));});}
  else{auto s=new QSpinBox;w=s;s->setRange(0,999);QObject::connect(s,&QSpinBox::valueChanged,[id](int i){send(id,QString::number(i));});}
  }else if(kind=="entry"){auto e=new QLineEdit;w=e;e->setPlaceholderText(text);e->setReadOnly(a.contains("readonly"));if(id=="filter")QObject::connect(e,&QLineEdit::textEdited,[id,e]{send(id,e->text());});else QObject::connect(e,&QLineEdit::editingFinished,[id,e]{send(id,e->text());});}
- else if(kind=="list"){auto l=new QListWidget;w=l;QObject::connect(l,&QListWidget::itemClicked,[id](QListWidgetItem*i){send(id,i->text());});}
+ else if(kind=="list"){auto l=new QListWidget;w=l;QObject::connect(l,&QListWidget::currentTextChanged,[id](const QString &name){if(!name.isEmpty())send(id,name);});}
  else if(kind=="combo"){auto c=new QComboBox;w=c;QObject::connect(c,&QComboBox::activated,[id](int i){send(id,QString::number(i));});}
  else if(kind=="log"){auto l=new QPlainTextEdit;w=l;l->setPlainText(text);l->setReadOnly(true);l->setMaximumBlockCount(1500);}
  else qFatal("unknown widget");
@@ -61,20 +100,32 @@ static void add(QString id,QString spec,QString text){
  else static_cast<QBoxLayout*>(parent->layout())->addWidget(w,stretch);
 }
 extern "C" __declspec(dllexport) void pixels(const char* id,const uchar* rgba,int width,int height){
- auto l=qobject_cast<QLabel*>(widgets.value(QString::fromUtf8(id)));if(QString::fromUtf8(id)=="picture")l->setFixedSize(width,height);if(l)l->setPixmap(QPixmap::fromImage(QImage(rgba,width,height,QImage::Format_RGBA8888).copy()));
+ auto l=qobject_cast<QLabel*>(widgets.value(QString::fromUtf8(id)));if(QString::fromUtf8(id)=="picture")l->setFixedSize(width,height);if(l)if(auto fire=l->findChild<QWidget*>("waitingFire"))fire->hide();if(l)l->setPixmap(QPixmap::fromImage(QImage(rgba,width,height,QImage::Format_RGBA8888).copy()));
 }
 extern "C" __declspec(dllexport) const char* qt(const char* op,const char* key,const char* arg){
  QString cmd=QString::fromUtf8(op),id=QString::fromUtf8(key),v=QString::fromUtf8(arg);
- if(cmd=="init"){app=new QApplication(argc,argv);app->setQuitOnLastWindowClosed(false);QPixmap logo;
+ if(cmd=="init"){app=new QApplication(argc,argv);app->installEventFilter(&shortcut);app->setQuitOnLastWindowClosed(false);QPixmap logo;
  if(!logo.loadFromData(QByteArray::fromBase64(v.toLatin1()),"PNG"))return "missing icon";
  QIcon icon;for(int size:{16,20,24,32,40,48,64,128,256})icon.addPixmap(logo.scaled(size,size,Qt::KeepAspectRatio,Qt::SmoothTransformation));
  app->setWindowIcon(icon);return "";}
  if(cmd=="end"){auto top=app->topLevelWidgets();widgets.clear();for(auto w:top)if(w==root||w->windowType()==Qt::Tool)w->hide();delete root;delete app;return "";}
  if(cmd.startsWith("add ")){add(id,cmd.mid(4),v);return "";}
+ if(cmd=="schedule"){schedule(id,v.toInt());return "";}
+ if(cmd=="scheduled")return jobs.contains(id)?"1":"0";
+ if(cmd=="reschedule"){if(jobs.contains(id))schedule(id,v.toInt());return "";}
  if(cmd=="next"){
  if(queue.isEmpty()){QEventLoop ev;loop=&ev;QTimer::singleShot(v.toInt(),&ev,&QEventLoop::quit);ev.exec();loop=nullptr;}
  if(!root->isVisible())return "quit=";
  return queue.isEmpty()?"":ret(queue.dequeue());}
+ if(cmd=="bind_variant"){shortcut.key=id.toInt();shortcut.mods=v.toInt();return "";}
+ if(cmd=="active")return root->isActiveWindow()?"1":"0";
+ if(cmd=="test_variant_key"){
+  auto list=static_cast<QListWidget*>(widgets.value("maps"));
+  QKeyEvent press(QEvent::KeyPress,Qt::Key_C,Qt::NoModifier,0,67,0,"c");
+  QApplication::sendEvent(list,&press);
+  return ret(list->currentItem()->text());
+ }
+ if(cmd=="selected_map")return ret(static_cast<QListWidget*>(widgets.value("maps"))->currentItem()->text());
  if(cmd=="editing")return qobject_cast<QLineEdit*>(app->focusWidget())||qobject_cast<QSpinBox*>(app->focusWidget())?"1":"0";
  if(cmd=="pump"){app->processEvents();return "";}
  if(cmd=="screens"){QStringList names;for(auto s:app->screens()){auto r=s->geometry();names<<QString("%1|%2|%3|%4|%5|%6").arg(s->name()).arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()).arg(s->devicePixelRatio());}return ret(names.join('\n'));}
@@ -104,6 +155,29 @@ extern "C" __declspec(dllexport) const char* qt(const char* op,const char* key,c
  if(auto l=qobject_cast<QListWidget*>(w)){l->clear();l->addItems(items);}
  if(auto c=qobject_cast<QComboBox*>(w)){c->clear();c->addItems(items);}
  }
+ if(cmd=="forest_rate"){static_cast<Stage*>(w)->timer.setInterval(i?67:42);return "";}
+ if(cmd=="waiting"){
+  const auto dims=v.split(',');
+  const int width=dims[0].toInt(),height=dims[1].toInt();
+  QPixmap pm(width,height);pm.fill(Qt::transparent);
+  QPainter p(&pm);p.setRenderHint(QPainter::Antialiasing);
+  p.setPen(QPen(QColor(245,174,102,105),1));p.setBrush(QColor(19,16,15,237));
+  p.drawRoundedRect(QRectF(.5,.5,width-1,height-1),9,9);
+  const int side=qMin(height-2,width/4);
+  const int left=side+7;
+  const QRect area(left,0,width-left-9,height);
+  const QString message=width<190?"waiting for\nmap update":"waiting for map update";
+  int px=qBound(11,width/16,19);
+  while(px>8 && QFontMetrics(face(px,600)).size(Qt::TextShowMnemonic,message).width()>area.width())--px;
+  p.setFont(face(px,600));p.setPen(QColor("#f7ebdf"));p.drawText(area,Qt::AlignCenter,message);p.end();
+  auto label=static_cast<QLabel*>(w);
+  if(id=="picture")label->setFixedSize(width,height);
+  label->setPixmap(pm);
+  auto fire=static_cast<Campfire*>(label->findChild<QWidget*>("waitingFire"));
+  if(!fire)fire=new Campfire(label);
+  fire->start(width,side);
+ }
+ if(cmd=="fire_visible"){auto f=w->findChild<QWidget*>("waitingFire");return f&&!f->isHidden()?"1":"0";}
  if(cmd=="tip")w->setToolTip(v);
  if(cmd=="filter"){auto l=static_cast<QListWidget*>(w);for(int j=0;j<l->count();j++)l->item(j)->setHidden(!l->item(j)->text().contains(v,Qt::CaseInsensitive));}
  if(cmd=="set"){

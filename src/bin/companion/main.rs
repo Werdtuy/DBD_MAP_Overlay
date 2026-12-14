@@ -46,12 +46,12 @@ struct App {
     online: bool,
     queued_push: bool,
     next_frame: Option<Instant>,
-    next_scan: Instant,
-    next_sync: Instant,
+    discard_sync: bool,
     box_until: Option<Instant>,
     readout: Option<Instant>,
     smoke: bool,
     epoch: u64,
+    restart: bool,
 }
 fn log(msg: impl AsRef<str>) {
     let line = format!(
@@ -135,15 +135,13 @@ impl App {
                 .join("\n"),
         );
         let (tx, rx) = mpsc::channel();
-        let selected = text(&cfg["last_selected_map"]).to_owned();
 
-        let now = Instant::now();
         let mut a = Self {
             cfg,
             dir,
             lib: Default::default(),
             worker: engine::worker(tx.clone()),
-            selected,
+            selected: String::new(),
             variant: 0,
             anim: None,
             hud_size: (0, 0),
@@ -162,12 +160,12 @@ impl App {
             online,
             queued_push: false,
             next_frame: None,
-            next_scan: now,
-            next_sync: now,
+            discard_sync: false,
             box_until: None,
             readout: None,
             smoke,
             epoch: 0,
+            restart: false,
         };
         q("style", "line", "background:#433731");
         a.find(false);
@@ -178,10 +176,7 @@ impl App {
         a.controls();
         a.streak();
         set("code", text(&a.cfg["escape_streak"]["sync_lobby_code"]));
-        let previous = a.cfg["last_selected_map"].clone();
         a.reload()?;
-        // A fallback preview must not overwrite a preference while maps are missing.
-        a.cfg["last_selected_map"] = previous;
         if !smoke && yes(&a.cfg["map_library_visible"]) {
             a.action("library", "")?;
         }
@@ -225,6 +220,8 @@ impl App {
                 return Ok(());
             }
         }
+        let (vk, mods) = self.bindings.variant_key();
+        q("bind_variant", &vk.to_string(), mods);
         for (label, key) in [
             ("toggle_label", "toggle_overlay"),
             ("scan_key", "force_update_map"),
@@ -263,6 +260,11 @@ impl App {
         }
     }
     fn controls(&self) {
+        q(
+            "forest_rate",
+            "stage",
+            yes(&self.cfg["detection"]["performance_mode"]) as i32,
+        );
         let o = overlay(&self.cfg);
         let d = &self.cfg["detection"];
         for k in ["enabled", "rotate_with_minimap"] {
@@ -332,53 +334,55 @@ impl App {
             self.lib.keys().cloned().collect::<Vec<_>>().join("\n"),
         );
         q("filter", "maps", get("filter"));
-        let n = if self.lib.contains_key(&self.selected) {
-            self.selected.clone()
-        } else {
-            self.lib.keys().next().cloned().unwrap_or_default()
-        };
-        if n.is_empty() {
-            self.anim = None;
-            self.frame_cache.clear();
-            self.selected.clear();
-            self.next_frame = None;
-            set("stage", "No map selected");
-            set("realm", "LOCAL MAP");
-            self.epoch += 1;
-            set("current", "No map selected");
-            self.layout();
-            return Ok(());
-        }
-        if let Err(e) = self.select(&n, false) {
-            log(format!("{e:#}"));
-            for other in self.lib.keys().cloned().collect::<Vec<_>>() {
-                if other != n && self.select(&other, false).is_ok() {
-                    return Ok(());
-                }
+        // Library refreshes (including the startup sync) are not map detections.
+        if self.lib.contains_key(&self.selected) {
+            match self.select(&self.selected.clone(), false) {
+                Ok(()) => return Ok(()),
+                Err(e) => log(format!("{e:#}")),
             }
-            self.anim = None;
-            self.frame_cache.clear();
-            self.next_frame = None;
-            self.selected.clear();
-            set("current", "Unable to load maps");
-            set("stage", "");
-            self.layout();
         }
+        if !self.selected.is_empty() {
+            self.epoch += 1;
+        }
+        self.selected.clear();
+        self.variant = 0;
+        self.anim = None;
+        map_panel(true);
+        self.readout = None;
+        show("readout", false);
+        set("maps", -1);
+        set("current", "");
+        set("realm", "");
+        q("tip", "cycle_variant", "Select a map first");
+        self.frame();
+        self.layout();
         Ok(())
     }
     fn select(&mut self, n: &str, cycle: bool) -> Result<()> {
+        let group = variants(&self.lib, n);
         let assets = self.lib.get(n).context("Map unavailable")?;
-        if cycle && assets.len() == 1 {
-            log(format!("{n} has one variant"));
+        if cycle && group.len() == 1 {
+            log(format!("{n} has no other variants"));
             return Ok(());
         }
-        let idx = if self.selected != n {
-            0
+        let current = if self.selected == n {
+            self.variant % assets.len()
         } else {
-            (self.variant + cycle as usize) % assets.len()
+            0
         };
+        let pos = group
+            .iter()
+            .position(|&entry| entry == (n, current))
+            .context("Variant not found")?;
+        let position = (pos + usize::from(cycle)) % group.len();
+        let total = group.len();
+        let (n, idx) = group[position];
+        let assets = &self.lib[n];
         let anim =
             Animation::load(&assets[idx].path).with_context(|| format!("Cannot open {n}"))?;
+        if self.anim.is_none() {
+            map_panel(false);
+        }
         self.anim = Some(anim);
         self.selected = n.to_owned();
         self.variant = idx;
@@ -400,14 +404,17 @@ impl App {
         q(
             "tip",
             "cycle_variant",
-            format!("Variant {} of {}", idx + 1, assets.len()),
+            format!("Variant {} of {total}", position + 1),
         );
         set("maps", self.lib.keys().position(|s| s == n).unwrap());
         self.readout = None;
         show("readout", false);
+        log(format!(
+            "Selected {n} · variant {} of {total}",
+            position + 1
+        ));
         self.frame();
         self.layout();
-        log(format!("Selected {n} · variant {}", idx + 1));
         Ok(())
     }
     fn frame(&mut self) {
@@ -416,7 +423,14 @@ impl App {
     }
     fn paint_frame(&mut self) {
         self.next_frame = None;
-        let Some(a) = &self.anim else { return };
+        let Some(a) = &self.anim else {
+            let width = int(&overlay(&self.cfg)["size"]).clamp(120, 360) as i32;
+            let height = (width / 5).clamp(42, 64);
+            self.hud_size = (width, height);
+            q("waiting", "picture", format!("{width},{height}"));
+            q("waiting", "stage", "300,56");
+            return;
+        };
         let o = overlay(&self.cfg);
         let size = int(&o["size"]).clamp(80, 1440) as u32;
         let (src, ms) = &a.frames[a.index];
@@ -494,13 +508,11 @@ impl App {
         let y = coord(s.y, s.h, h, int(&o["margin_y"]), r);
         q("rect", "hud", format!("{x},{y},{w},{h}"));
         q("opacity", "hud", num(&o["opacity"]).clamp(0.05, 1.));
-        let visible = yes(&o["enabled"]) && self.anim.is_some();
+        let visible = yes(&o["enabled"]);
         set(
             "status",
             if visible {
                 "Overlay enabled"
-            } else if self.anim.is_none() {
-                "No map selected"
             } else {
                 "Overlay disabled"
             },
@@ -606,11 +618,18 @@ impl App {
                 q("enabled", key, 1);
             }
             self.sync_busy = false;
-            self.next_sync = Instant::now() + Duration::from_millis(2500);
+            if self.discard_sync {
+                self.discard_sync = false;
+                return Ok(());
+            }
+            q("reschedule", "sync_tick", 2500);
         }
         if ocr {
             self.ocr_busy = false;
-            self.next_scan = Instant::now() + self.interval();
+            if id == "automatic" && q("scheduled", "auto_tick", "") == "0" {
+                return Ok(());
+            }
+            q("reschedule", "auto_tick", self.interval().as_millis());
         }
         if id == "hens" {
             self.hens_busy = false;
@@ -630,7 +649,7 @@ impl App {
                 } else if ocr {
                     set("result", &msg);
                     if id == "automatic" {
-                        self.next_scan = Instant::now() + Duration::from_secs(30)
+                        q("reschedule", "auto_tick", 30000);
                     }
                 } else if matches!(id, "updates" | "stage") {
                     set("version", "Check failed");
@@ -646,11 +665,7 @@ impl App {
             return Ok(());
         }
         if ocr {
-            if v["epoch"] != self.epoch
-                || id == "automatic"
-                    && (!scan::focused(&self.cfg["game"])
-                        || !yes(&self.cfg["detection"]["enabled"]))
-            {
+            if v["epoch"] != self.epoch || id == "automatic" && !scan::focused(&self.cfg["game"]) {
                 return Ok(());
             }
             let n = text(&v["name"]);
@@ -671,7 +686,7 @@ impl App {
             if id == "test" {
                 self.scan_box();
             }
-            if !n.is_empty() && (id != "automatic" || n != self.selected) {
+            if !n.is_empty() && (id != "automatic" || !same_map(n, &self.selected)) {
                 self.select(n, false)?;
                 if id != "automatic" {
                     set(
@@ -748,6 +763,9 @@ impl App {
                 self.streak();
                 self.layout();
             }
+            if matches!(id, "create" | "join" | "leave") {
+                self.schedule_sync();
+            }
             if self.queued_push {
                 self.queued_push = false;
                 if id != "leave" {
@@ -764,22 +782,26 @@ impl App {
                 self.spawn("stage", move || update::stage(&v));
             }
         } else if id == "stage" {
-            set("version", "Update prepared in a separate folder");
-            if q(
-                "confirm",
-                "Update ready",
-                format!(
-                    "The Rust build was installed alongside your current version. Open its folder?\n{}",
-                    text(&v)
-                ),
-            ) == "1"
-            {
-                q("open", "", text(&v));
-            }
+            set("version", "Installing and restarting…");
+            self.restart = true;
         } else {
             log(text(&v));
         }
         Ok(())
+    }
+    fn schedule_scan(&self) {
+        let delay = if yes(&self.cfg["detection"]["enabled"]) {
+            self.interval().as_millis()
+        } else {
+            0
+        };
+        q("schedule", "auto_tick", delay);
+    }
+    fn schedule_sync(&self) {
+        let s = &self.cfg["escape_streak"];
+        let active =
+            self.online && yes(&s["sync_enabled"]) && !text(&s["sync_lobby_code"]).is_empty();
+        q("schedule", "sync_tick", if active { 2500 } else { 0 });
     }
     fn interval(&self) -> Duration {
         let d = &self.cfg["detection"];
@@ -793,6 +815,21 @@ impl App {
         ) as u64)
     }
     fn action(&mut self, id: &str, v: &str) -> Result<()> {
+        match id {
+            "auto_tick" => {
+                if !self.ocr_busy && scan::focused(&self.cfg["game"]) {
+                    self.ocr("automatic");
+                }
+                return Ok(());
+            }
+            "sync_tick" => {
+                if !self.sync_busy {
+                    self.sync("poll");
+                }
+                return Ok(());
+            }
+            _ => {}
+        }
         if let Some(i) = NAV.iter().position(|&k| k == id) {
             nav(i);
             return Ok(());
@@ -1000,6 +1037,7 @@ impl App {
                 next["detection"]["tesseract_cmd"] = self.cfg["detection"]["tesseract_cmd"].clone();
                 save(Path::new("config/before-import.json"), &self.cfg)?;
                 self.cfg = next;
+                self.schedule_scan();
                 self.epoch += 1;
                 for key in KEYS {
                     set(&format!("key_{key}"), text(&self.cfg["hotkeys"][key]));
@@ -1047,6 +1085,10 @@ impl App {
                     "sync_enabled" => {
                         s["sync_enabled"] = json!(flag);
                         self.online = flag;
+                        if !flag {
+                            self.queued_push = false;
+                            self.discard_sync = self.sync_busy;
+                        }
                         set(
                             "syncstatus",
                             if !flag {
@@ -1070,10 +1112,10 @@ impl App {
                         )
                     }
                 }
-                let push = self.online
-                    && yes(&s["sync_enabled"])
-                    && !text(&s["sync_lobby_code"]).is_empty()
-                    && id != "sync_enabled";
+                if id == "sync_enabled" {
+                    self.schedule_sync();
+                }
+                let push = id != "sync_enabled" && q("scheduled", "sync_tick", "") == "1";
                 self.streak();
                 self.layout();
                 if push {
@@ -1099,8 +1141,13 @@ impl App {
             "performance_mode" | "fallback_template_matching" | "auto" | "auto_ocr_region" => {
                 let key = if id == "auto" { "enabled" } else { id };
                 self.cfg["detection"][key] = json!(flag);
+                if id == "auto" {
+                    self.schedule_scan();
+                }
                 self.coords();
                 if id == "performance_mode" {
+                    q("reschedule", "auto_tick", self.interval().as_millis());
+                    q("forest_rate", "stage", flag as i32);
                     self.frame()
                 }
             }
@@ -1147,6 +1194,8 @@ impl App {
         Ok(())
     }
     fn run(&mut self, minimized: bool, close: bool) -> Result<()> {
+        self.schedule_scan();
+        self.schedule_sync();
         let mut running = windows::game();
         game_status(running);
         if minimized {
@@ -1202,23 +1251,13 @@ impl App {
                 self.readout = None;
                 self.layout();
             }
-            if now >= self.next_scan && !self.ocr_busy {
-                self.next_scan = now + self.interval();
-                if yes(&self.cfg["detection"]["enabled"]) && scan::focused(&self.cfg["game"]) {
-                    self.ocr("automatic");
-                }
-            }
-            if self.online && now >= self.next_sync && !self.sync_busy {
-                self.next_sync = now + Duration::from_millis(2500);
-                let s = &self.cfg["escape_streak"];
-                if yes(&s["sync_enabled"]) && !text(&s["sync_lobby_code"]).is_empty() {
-                    self.sync("poll");
-                }
-            }
             while let Ok((id, res)) = self.rx.try_recv() {
                 if let Err(e) = self.finish(&id, res) {
                     log(e.to_string());
                 }
+            }
+            if self.restart {
+                break;
             }
             if !self.ocr_busy {
                 if let Some(id) = self.pending_ocr.take() {
@@ -1234,6 +1273,9 @@ impl App {
                 save_after = now + Duration::from_millis(400);
             }
             if let Some(id) = self.bindings.poll(&self.cfg["game"])
+                && !(id == "cycle_variant"
+                    && self.bindings.variant_key().0 != 0
+                    && q("active", "", "") == "1")
                 && q("editing", "", "") != "1"
             {
                 if let Err(e) = self.action(id, "") {
@@ -1293,7 +1335,15 @@ fn launch() -> Result<()> {
     }
     let smoke = has("--smoke");
     let connected = !smoke;
-    let Some(_lock) = windows::lock(if smoke { "Smoke" } else { "GUI" }) else {
+    let checking = has("--check-runtime");
+    let Some(_lock) = windows::lock(if checking {
+        "UpdateProbe"
+    } else if smoke {
+        "Smoke"
+    } else {
+        "GUI"
+    }) else {
+        ensure!(!checking, "Another update is being checked");
         return Ok(());
     };
     use base64::Engine as _;
@@ -1306,6 +1356,13 @@ fn launch() -> Result<()> {
     build();
     std::env::set_current_dir(root)?;
     fs::create_dir_all("config")?;
+    if has("--check-runtime") {
+        let expected = std::env::args().nth(2).unwrap_or_default();
+        ensure!(expected == update::VERSION, "Unexpected runtime version");
+        config(Path::new(SETTINGS))?;
+        q("end", "", "");
+        return Ok(());
+    }
     if !smoke && !services::license(connected)? {
         q("end", "", "");
         return Ok(());
@@ -1331,6 +1388,42 @@ fn launch() -> Result<()> {
         game_status(windows::game());
         q("hidden_test", "root", "");
         show("root", true);
+        app.finish("hens", Ok(json!("Startup sync test")))?;
+        ensure!(
+            app.selected.is_empty() && app.anim.is_none(),
+            "Restored map on startup"
+        );
+        q("pump", "", "");
+        q("hidden_test", "hud", "");
+        show("hud", true);
+        for widget in ["stage", "picture"] {
+            ensure!(
+                q("grab", widget, format!("checks/waiting-{widget}.png")) == "1",
+                "Waiting image unavailable"
+            );
+        }
+        ensure!(
+            q("grab", "hud", "checks/waiting-hud.png") == "1",
+            "Waiting overlay missing"
+        );
+        let mut unique = [
+            std::collections::HashSet::new(),
+            std::collections::HashSet::new(),
+        ];
+        for frame in 1..=24 {
+            std::thread::sleep(Duration::from_millis(36));
+            q("pump", "", "");
+            for (i, widget) in ["picture", "stage"].iter().copied().enumerate() {
+                let file = format!("checks/fire-{widget}-{frame}.png");
+                ensure!(q("grab", widget, &file) == "1", "Missing fire frame");
+                unique[i].insert(fs::read(file)?);
+            }
+        }
+        ensure!(
+            unique.iter().all(|frames| frames.len() >= 15),
+            "Under 15 distinct frames"
+        );
+        show("hud", false);
         for (i, n) in NAV.iter().enumerate() {
             q("click", n, "");
             let event = q("next", "", 5);
@@ -1343,6 +1436,58 @@ fn launch() -> Result<()> {
                 q("grab", "root", format!("checks/{n}.png")) == "1",
                 "Could not snapshot {n}"
             );
+        }
+        let ormond = [
+            "Mount Ormond Resort",
+            "Mount Ormond Resort II",
+            "Mount Ormond Resort III",
+        ];
+        if ormond.iter().all(|n| app.lib.contains_key(*n))
+            && variants(&app.lib, ormond[0]).len() == 3
+        {
+            set("key_cycle_variant", "c");
+            app.apply_keys()?;
+            app.action("maps", ormond[0])?;
+            for i in 0..=3 {
+                if i > 0 {
+                    ensure!(
+                        q("test_variant_key", "", "") == ormond[i - 1],
+                        "Qt searched the map list instead of cycling"
+                    );
+                    let event = q("next", "", 10);
+                    let (id, value) = event.split_once('=').context("No shortcut event")?;
+                    ensure!(id == "cycle_variant", "Wrong shortcut event {event}");
+                    app.action(id, value)?;
+                }
+                ensure!(
+                    app.selected == ormond[i % 3] && q("selected_map", "", "") == app.selected,
+                    "Ormond selection mismatch"
+                );
+                q("pump", "", "");
+                for widget in ["picture", "stage"] {
+                    ensure!(
+                        q("grab", widget, format!("checks/ormond-{widget}-{i}.png")) == "1",
+                        "Capture failed"
+                    );
+                }
+            }
+        }
+        if app.lib.contains_key("Coal Tower")
+            && app.lib.contains_key("Coal Tower II")
+            && variants(&app.lib, "Coal Tower").len() == 2
+        {
+            app.action("maps", "Coal Tower")?;
+            for expected in ["Coal Tower II", "Coal Tower"] {
+                app.action("cycle_variant", "")?;
+                ensure!(
+                    app.selected == expected && app.cfg["last_selected_map"] == expected,
+                    "Variant switch failed"
+                );
+            }
+            fs::write(
+                "checks/variants.txt",
+                "Coal Tower -> Coal Tower II -> Coal Tower",
+            )?;
         }
         nav(0);
         for (active, path) in [(true, "checks/running.png"), (false, "checks/stopped.png")] {
@@ -1382,6 +1527,9 @@ fn launch() -> Result<()> {
             heights[0] == heights[2] && heights[0].0 == heights[1].0 && heights[1].1 > heights[0].1,
             "HUD failed to resize on toggle"
         );
+        for widget in ["stage", "picture"] {
+            ensure!(q("fire_visible", widget, "") == "0", "Fire left on map");
+        }
         let prior = app.selected.clone();
         app.finish(
             "force_update_map",
@@ -1401,16 +1549,61 @@ fn launch() -> Result<()> {
             app.selected == "Blood Lodge",
             "Outdated scan overrode manual selection"
         );
+        app.action("auto", "1")?;
+        ensure!(
+            q("scheduled", "auto_tick", "") == "1",
+            "Automatic timer did not start"
+        );
+        q("reschedule", "auto_tick", 10);
+        ensure!(q("next", "", 300) == "auto_tick=", "Missing OCR tick");
+        std::thread::sleep(Duration::from_millis(25));
+        q("pump", "", "");
+        app.action("auto", "0")?;
+        app.finish("automatic", Err(anyhow::anyhow!("late scan")))?;
+        ensure!(
+            q("scheduled", "auto_tick", "") == "0" && q("next", "", 40).is_empty(),
+            "Disabled OCR still scheduled"
+        );
+        app.action("sync_enabled", "1")?;
+        ensure!(
+            q("scheduled", "sync_tick", "") == "0",
+            "Polling without a lobby"
+        );
         app.finish("join",Ok(json!({"code":"DEMO","members":[{"tag":"Fixture","host":true}],"state":{"streak":7,"sync_revision":5,"enabled":true}})))?;
         app.finish("poll", Ok(json!({"state":{"streak":2,"sync_revision":4}})))?;
         ensure!(
             app.cfg["escape_streak"]["streak"] == 7,
             "Stale lobby reply applied"
         );
+        ensure!(
+            q("scheduled", "sync_tick", "") == "1",
+            "Missing lobby timer"
+        );
+        q("reschedule", "sync_tick", 10);
+        ensure!(q("next", "", 300) == "sync_tick=", "Missing lobby tick");
+        app.sync_busy = true;
+        app.queued_push = true;
+        app.action("sync_enabled", "0")?;
+        app.finish("poll", Ok(json!({"state":{"streak":99,"sync_revision":6}})))?;
+        ensure!(
+            q("scheduled", "sync_tick", "") == "0"
+                && !app.queued_push
+                && app.cfg["escape_streak"]["streak"] == 7,
+            "Disabled sync restarted"
+        );
+        app.action("sync_enabled", "1")?;
+        ensure!(
+            q("scheduled", "sync_tick", "") == "1",
+            "Lobby timer did not restart"
+        );
         app.finish("leave", Ok(json!({})))?;
         ensure!(
             app.cfg["escape_streak"]["sync_enabled"] == false,
             "Lobby still connected"
+        );
+        ensure!(
+            q("scheduled", "sync_tick", "") == "0",
+            "Lobby timer survived leave"
         );
         let count = app.lib.values().flatten().count();
         let mut animated = 0;
@@ -1465,6 +1658,10 @@ fn launch() -> Result<()> {
         )?;
     }
     q("end", "", "");
+    if app.restart {
+        drop(app);
+        std::process::exit(73);
+    }
     Ok(())
 }
 fn main() {
@@ -1473,7 +1670,9 @@ fn main() {
     }));
     if let Err(e) = launch() {
         let _ = fs::write("startup_error.log", format!("{e:#}"));
-        if !std::env::args().any(|s| s == "--smoke" || s == "--verify-migration") {
+        if !std::env::args()
+            .any(|s| s == "--smoke" || s == "--verify-migration" || s == "--check-runtime")
+        {
             unsafe {
                 use windows_sys::Win32::UI::WindowsAndMessaging::*;
                 let msg: Vec<_> = format!("{e:#}").encode_utf16().chain([0]).collect();

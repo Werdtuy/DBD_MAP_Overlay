@@ -139,17 +139,26 @@ pub fn worker(results: Sender<Job>) -> Sender<Task> {
         let mut current = String::new();
         let mut engine = None;
         let mut templates = scan::Templates::default();
+        let mut idle = true;
         loop {
-            let task = match rx.recv_timeout(Duration::from_secs(45)) {
-                Ok(t) => t,
-                Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                Err(_) => {
-                    engine = None;
-                    current.clear();
-                    templates.clear();
-                    continue;
+            // Sleep indefinitely until a request. Release cached OCR resources once after use.
+            let task = if idle {
+                let Ok(task) = rx.recv() else { break };
+                task
+            } else {
+                match rx.recv_timeout(Duration::from_secs(45)) {
+                    Ok(t) => t,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    Err(_) => {
+                        engine = None;
+                        current.clear();
+                        templates.clear();
+                        idle = true;
+                        continue;
+                    }
                 }
             };
+            idle = false;
             let result =
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Value> {
                     let exe = text(&task.detection["tesseract_cmd"]);

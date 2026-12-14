@@ -26,16 +26,21 @@ $ErrorActionPreference='Stop'
 $out='target/migration'
 New-Item -ItemType Directory -Force $out | Out-Null
 $files='companion.exe dbdqt.dll Qt6Core.dll Qt6Gui.dll Qt6Widgets.dll libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll platforms/qwindows.dll assets/campfire.png assets/oak.png'.Split(' ')
+$components=[ordered]@{}
+$patchDir=New-Item -ItemType Directory -Force "$out/components"
 $lines=foreach($name in $files) {
     $source=if($name -eq 'companion.exe'){"target/release/$name"}else{"local/$name"}
     $hash=(Get-FileHash $source).Hash.ToLowerInvariant()
+    $components[$name]=$hash
+    $asset="patch-"+$name.Replace('/','-')+".zip"
+    Compress-Archive -LiteralPath $source -DestinationPath "$patchDir/$asset" -Force
     '("'+$name+'",include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/'+$source+'")),"'+$hash+'"),'
 }
 $tag=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($lines -join "\n")))).Substring(0,20)
 @("const TAG:&str=""$tag"";",'const FILES:&[(&str,&[u8],&str)]=&[',$lines,'];') | ForEach-Object { $_ } | Set-Content "$out/payload.rs" -Encoding utf8NoBOM
 cargo rustc --locked --release --features bootstrap --bin bootstrap -- '-Clink-arg=-fuse-ld=lld'
 if ($LASTEXITCODE) {throw 'Launcher build failed'}
-$version=[ordered]@{version='Beta 2.63';runtime='rust-qt6';packaging='bootstrap-v1';changelog='Restored the Windows taskbar icon and updated Hens map downloads for the redesigned callouts page.'}
+$version=[ordered]@{version='Beta 2.75';runtime='rust-qt6';packaging='bootstrap-v1';changelog='New animated forest and campfire, improved variant cycling, in-place component updates and timers that stop when disabled. From 2.62 or 2.63, close the app after downloading and copy DBDCompanionOverlay.exe and version.json from the new folder into your original folder once.'}
 $updater=@{repository='Werdtuy/DBD_MAP_Overlay';release_tag='latest-beta';manifest_asset='update_manifest.json';package_asset='DBDCompanionOverlay.zip';github_token=''}
 $stage=New-Item -ItemType Directory "$out/$([guid]::NewGuid())"
 Copy-Item target/release/bootstrap.exe "$stage/DBDCompanionOverlay.exe"
@@ -46,5 +51,6 @@ foreach ($file in 'license_config.json','streak_config.json') {
 $updater | ConvertTo-Json | Set-Content "$stage/updater_config.json" -Encoding utf8NoBOM
 $version | ConvertTo-Json | Set-Content "$stage/version.json" -Encoding utf8NoBOM
 Compress-Archive "$stage/*" "$out/DBDCompanionOverlay.zip" -Force
+$version.components=$components
 $version.sha256=(Get-FileHash "$out/DBDCompanionOverlay.zip").Hash.ToLowerInvariant()
 $version | ConvertTo-Json | Set-Content "$out/update_manifest.json" -Encoding utf8NoBOM

@@ -10,7 +10,7 @@ hotkeys top nav|Hotkeys
 appearance top nav|Settings
 about top nav|Logs
 - top stretch
-- top label role:build|BETA  2.63
+- top label role:build|BETA  2.75
 body root h pad:30,22,30,28 gap:20 stretch:1
 stack body stack stretch:1
 home stack v gap:20

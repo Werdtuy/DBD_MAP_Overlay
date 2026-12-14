@@ -123,3 +123,47 @@ fn duplicate_import_preserves_file() -> Result<()> {
     fs::remove_dir(dir)?;
     Ok(())
 }
+
+#[test]
+fn numbered_layouts_keep_library_entries_and_cycle_in_order() {
+    let mut lib = Library::new();
+    for n in [
+        "Coal Tower",
+        "Coal Tower II",
+        "Shelter Woods",
+        "Preschool I",
+        "Preschool II",
+        "Preschool III",
+        "Preschool IIIV",
+        "Preschool V",
+        "Mount Ormond Resort",
+        "Mount Ormond Resort II",
+        "Mount Ormond Resort III",
+    ] {
+        lib.insert(
+            n.to_owned(),
+            vec![Asset {
+                path: PathBuf::from(n),
+                aliases: vec![n.to_owned()],
+            }],
+        );
+    }
+    assert_eq!(
+        variants(&lib, "Coal Tower II"),
+        [("Coal Tower", 0), ("Coal Tower II", 0)]
+    );
+    assert_eq!(variants(&lib, "Shelter Woods").len(), 1);
+    assert_eq!(variants(&lib, "Preschool V").len(), 5);
+    assert_eq!(
+        variants(&lib, "Mount Ormond Resort II")[2],
+        ("Mount Ormond Resort III", 0)
+    );
+    assert!(same_map("Coal Tower", "Coal Tower II"));
+    assert!(!same_map("Coal Tower", "Shelter Woods"));
+    let duplicate = lib["Coal Tower"][0].clone();
+    lib.get_mut("Coal Tower").unwrap().push(duplicate);
+    assert_eq!(
+        variants(&lib, "Coal Tower"),
+        [("Coal Tower", 0), ("Coal Tower", 1), ("Coal Tower II", 0)]
+    );
+}

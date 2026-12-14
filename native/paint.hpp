@@ -48,19 +48,34 @@ struct Toggle:QCheckBox{
  p.setPen(QColor("#f1e7dd"));p.setFont(face(14,500));p.drawText(rect().adjusted(51,0,0,0),Qt::AlignVCenter|Qt::AlignLeft,text());
  }
 };
+#include "forest.hpp"
 struct Stage:QLabel{
- QPixmap bg{"assets/campfire.png"},cached;
+ Forest forest;
+ QTimer timer;
+ bool pending=true;
+ Stage(){
+  timer.setInterval(42);
+  connect(&timer,&QTimer::timeout,this,[this]{
+   if(window()->isMinimized()||!isVisible())return;
+   pending=true;update();
+  });
+ }
+ void showEvent(QShowEvent *e)override{QLabel::showEvent(e);pending=true;timer.start();}
+ void hideEvent(QHideEvent *e)override{timer.stop();QLabel::hideEvent(e);}
  QSize minimumSizeHint()const override{return {240,300};}
  QSize sizeHint()const override{return {680,500};}
  void paintEvent(QPaintEvent*)override{
  QPainter p(this);p.setRenderHint(QPainter::Antialiasing);p.setRenderHint(QPainter::SmoothPixmapTransform);
  QPainterPath clip;clip.addRoundedRect(QRectF(rect()).adjusted(.5,.5,-.5,-.5),17,17);p.setClipPath(clip);
  auto w=width(),h=height();
- if(cached.size()!=size()){cached=QPixmap(size());cached.fill(QColor("#221b19"));QPainter b(&cached);
- if(!bg.isNull()){auto s=bg.scaled(size(),Qt::KeepAspectRatioByExpanding,Qt::SmoothTransformation);b.drawPixmap((w-s.width())/2,(h-s.height())/2,s);}
- QLinearGradient g(0,0,0,h);g.setColorAt(0,QColor(17,13,12,135));g.setColorAt(.23,QColor(7,15,20,10));g.setColorAt(.64,QColor(4,11,19,5));g.setColorAt(1,QColor(15,10,8,244));b.fillRect(rect(),g);}
- p.drawPixmap(0,0,cached);
- auto pm=pixmap();if(!pm.isNull()){
+ if(pending){forest.render();pending=false;}
+ forest.draw(p,size());
+ QLinearGradient g(0,0,0,h);g.setColorAt(0,QColor(17,13,12,135));g.setColorAt(.23,QColor(7,15,20,10));g.setColorAt(.64,QColor(4,11,19,5));g.setColorAt(1,QColor(15,10,8,244));p.fillRect(rect(),g);
+ auto pm=pixmap();
+ if(!pm.isNull() && pm.width()!=pm.height()){
+  const auto box=pm.size().scaled(qMax(1,w-36),pm.height(),Qt::KeepAspectRatio);
+  p.drawPixmap(QRect((w-box.width())/2,(h-box.height())/2,box.width(),box.height()),pm);
+ }else if(!pm.isNull()){
  auto extent=qMin(qMin(w-80,h-165),qRound(pm.width()*1.18));int x=(w-extent)/2+w/18,y=(h-extent)/2-15;
  QRadialGradient glow(w/2+w/18,h/2-15,extent*.78);glow.setColorAt(0,QColor(12,8,7,165));glow.setColorAt(1,QColor(12,8,7,0));p.fillRect(rect(),glow);
  p.drawPixmap(x,y,extent,extent,pm);
