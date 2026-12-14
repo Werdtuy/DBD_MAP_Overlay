@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "maps_dir": "Maps",
+  "map_library_visible": false,
+  "active_profile": "Default",
+  "profiles": [
+    {
+      "name": "Default",
+      "overlay": {
+        "enabled": true,
+        "monitor_index": 0,
+        "corner": "grid_1_3",
+        "margin_x": 32,
+        "margin_y": 32,
+        "size": 340,
+        "opacity": 0.86,
+        "zoom": 1.0,
+        "border_width": 0,
+        "border_color": "#8BE9FD",
+        "corner_radius": 18,
+        "animation_speed": 1.0,
+        "transition_ms": 180,
+        "rotate_with_minimap": false
+      }
+    }
+  ],
+  "detection": {
+    "enabled": false,
+    "scan_interval_ms": 750,
+    "performance_mode": true,
+    "confidence_threshold": 0.72,
+    "auto_ocr_region": true,
+    "ocr_region": [
+      696,
+      956,
+      655,
+      104
+    ],
+    "auto_region_width_ratio": 0.32,
+    "auto_region_height_ratio": 0.09,
+    "auto_region_top_ratio": 0.83,
+    "tesseract_cmd": "",
+    "fallback_template_matching": false,
+    "template_threshold": 0.82
+  },
+  "hotkeys": {
+    "toggle_overlay": "ctrl+shift+o",
+    "reload_maps": "ctrl+shift+r",
+    "cycle_variant": "ctrl+shift+v",
+    "force_select": "ctrl+shift+m",
+    "force_update_map": "k"
+  },
+  "game": {
+    "window_title_keywords": [
+      "Dead by Daylight"
+    ],
+    "process_names": [
+      "DeadByDaylight.exe",
+      "DeadByDaylight",
+      "DeadByDaylight-Win64-Shipping.exe",
+      "DeadByDaylight-Win64-Shipping"
+    ],
+    "require_focus": true,
+    "allow_overlay_when_visible": true,
+    "allow_overlay_when_running": true
+  },
+  "updates": {
+    "check_for_map_updates": false,
+    "update_manifest_url": "",
+    "auto_update_hens_maps": true
+  },
+  "escape_streak": {
+    "enabled": false,
+    "lobby_code": "",
+    "streak": 0,
+    "sync_enabled": false,
+    "sync_server_url": "",
+    "sync_lobby_code": "",
+    "sync_player_tag": "",
+    "sync_player_id": "",
+    "sync_player_name": "",
+    "sync_revision": 0,
+    "players": [
+      {
+        "name": "",
+        "status": "Ready"
+      },
+      {
+        "name": "",
+        "status": "Ready"
+      },
+      {
+        "name": "",
+        "status": "Ready"
+      },
+      {
+        "name": "",
+        "status": "Ready"
+      }
+    ]
+  },
+  "last_selected_map": ""
+}

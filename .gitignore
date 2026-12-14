@@ -18,3 +18,14 @@ config/settings.json
 config/license.json
 config/*.tmp
 config/*.broken.json
+
+/native/config.bin
+/target/
+/local/
+/.tools/
+/Maps/*
+!/Maps/README.md
+/config/*
+!/config/.gitkeep
+*.log
+*.exe

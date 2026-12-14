@@ -1,5 +1,11 @@
 # Changelog
 
+## Beta 2.62
+
+- Migrated the Windows overlay to Rust and Qt 6 with a redesigned live preview and game status indicator.
+- Added a launcher compatible with the 2.61 updater and a first-run backup for settings and the encrypted license.
+- Replaced automatic Python release publishing with Rust checks.
+
 ## Beta 2.61
 
 - Fixed monitor ordering so the selected display matches between the overlay, OCR capture region, and OCR scan box.

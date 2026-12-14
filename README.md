@@ -1,39 +1,27 @@
 # DBD Companion Overlay
 
-A lightweight Python companion overlay for Dead by Daylight. It shows local map images as a transparent, always-on-top overlay, switches maps from OCR-detected map names, and exposes a polished `customtkinter` settings app with live preview, logging, hotkeys, and map management.
+Beta 2.62 is a Windows x64 overlay written in Rust with a native Qt 6 interface. It provides map selection, OCR detection, global hotkeys, profiles, escape streaks and a live preview.
 
-## Features
+## Install or upgrade
 
-- Transparent always-on-top overlay with configurable corner, monitor, opacity, size, zoom, border, and corner radius
-- Local map library from `Maps/` with PNG, WEBP, and animated GIF/WEBP support
-- Cached Hens callout maps from `https://hens333.com/callouts`, refreshed on app startup without re-downloading existing files
-- OCR detection via `mss` + `pytesseract`, gated so scanning only runs while Dead by Daylight is focused
-- Optional lightweight fallback template matching
-- Smooth animated transitions and configurable animation speed
-- Global hotkeys for toggle, reload, cycle variants, and manual map selection, active only while the game is focused
-- Profiles/presets stored in JSON
-- Built-in log console and live overlay preview
+Download [DBDCompanionOverlay.zip](https://github.com/Werdtuy/DBD_MAP_Overlay/releases/download/latest-beta/DBDCompanionOverlay.zip), extract all five files into a dedicated writable folder and open DBDCompanionOverlay.exe. No Python installation is needed. For OCR, install Tesseract 5 with English language data.
 
-## Download
+From Beta 2.61, close other overlay instances, use the in-app updater, then reopen the app in the same location under the same Windows account. The first launch backs up settings and the Windows-protected license in `config/migration-backup-2.61`. Online validation still applies. Keep the original folder and your Maps directory.
 
-Download the newest beta package:
+If prompted, choosing Yes permanently deletes detected Python files throughout the dedicated DBDCompanionOverlay folder, including custom plugin scripts. Choose No to keep those files.
 
-[**Download DBDCompanionOverlay.zip**](https://github.com/Werdtuy/DBD_MAP_Overlay/releases/download/latest-beta/DBDCompanionOverlay.zip)
+## Build on Windows
 
-Extract the zip and run `DBDCompanionOverlay.exe`.
+Use PowerShell 7.2+, Rust stable for x86_64-pc-windows-gnu with llvm-tools, Qt 6.8 MinGW x64 and MinGW 13.1. The Qt bridge in `native/qt.cpp` is built with g++. The launcher embeds the application, Qt libraries and textures.
 
-After the app has been opened once, it registers a lightweight Windows startup watcher. The watcher waits in the background and opens the overlay automatically when Dead by Daylight launches. The settings window opens minimized by default.
+For release builds, maintainers must supply the private 32-byte configuration key in `native/config.bin` and encrypted service configurations in `local/license_config.json` and `local/streak_config.json`. Never commit these local files. The OCR and map tests require Tesseract 5 with English data and at least one map image in Maps. A copy of tests/sample.png named Maps/Blood Lodge.png works as a fixture.
 
-Tesseract OCR must be installed separately. Windows installation options are listed in the [official Tesseract installation guide](https://github.com/tesseract-ocr/tessdoc/blob/main/Installation.md). If it is not found automatically, choose its executable path in the app settings.
+```powershell
+rustup default stable-x86_64-pc-windows-gnu
+rustup component add llvm-tools
+./build.ps1 -Qt C:/Qt/6.8.0/mingw_64 -Gcc C:/Qt/Tools/mingw1310_64/bin
+```
 
-## Hens Callout Maps
+Use -TestOnly to stop after the native bridge build and Rust tests. The full build produces DBDCompanionOverlay.zip and update_manifest.json in target/migration. Only those two files are release assets. The GitHub workflow checks formatting and Rust compilation with a dummy key. It cannot publish releases.
 
-Use **Update Hens Maps** in the sidebar to download or refresh callout maps from [hens333.com/callouts](https://hens333.com/callouts) into `Maps/Hens Callouts/`. The app also checks this cache on startup. Existing cached images are skipped, so it only downloads maps that are missing locally.
-
-Map callout credit: [Hens333 callouts website](https://hens333.com/callouts). The source page credits the images to Lethia and identifies the page as Zexov's modified version of the original build by Broosley and Evo from Hens' Discord.
-
-Startup crashes are also written to `startup_error.log` beside the executable.
-
-Global hotkeys may require running the packaged app as administrator depending on your Windows configuration.
-
-New beta downloads are published on the [GitHub Releases page](https://github.com/Werdtuy/DBD_MAP_Overlay/releases). Download `DBDCompanionOverlay.zip` when installing the app manually.
+The earlier Python build is available at [Beta 2.61](https://github.com/Werdtuy/DBD_MAP_Overlay/releases/tag/beta-2.61).

@@ -1,0 +1,226 @@
+# id parent kind properties|caption
+top root h role:topBar pad:30,0,28,0 gap:10 height:69
+- top logo
+- top label role:brand|DBD Companion
+- top stretch
+general top nav|Overlay
+players top nav|Escape Streak
+overlay top nav|Detection
+hotkeys top nav|Hotkeys
+appearance top nav|Settings
+about top nav|Logs
+- top stretch
+- top label role:build|BETA  2.62
+body root h pad:30,22,30,28 gap:20 stretch:1
+stack body stack stretch:1
+home stack v gap:20
+heading home h gap:12 height:42
+- heading label role:title|Map overlay
+- heading stretch
+status heading label role:muted
+enabled heading toggle width:42
+generalpage home h gap:22 stretch:1
+preview generalpage v gap:14 stretch:1
+stage preview stage stretch:1 pad:24,20,24,24
+live stage h gap:10 height:32
+- live label role:live center|●   LIVE PREVIEW
+- live stretch
+streak_preview live v gap:0
+preview_title streak_preview label role:streak center
+game_badge live h role:gameBadge pad:5,0,12,0 gap:3
+game_dot game_badge label center width:22
+game_name game_badge label role:gameName|Dead by Daylight
+- stage stretch
+caption stage h gap:12
+location caption v gap:2 stretch:1
+realm location label role:realm|LOCAL MAP
+current location label role:map|No map selected
+library caption button icon|  Map library
+shortcuts preview h role:card height:66 gap:12 pad:14,10,14,10
+scan shortcuts button secondary icon role:flat|  Scan map
+scan_key shortcuts label role:key center|K
+- shortcuts stretch
+- shortcuts label role:divider height:24 width:1
+- shortcuts stretch
+cycle_variant shortcuts button secondary icon role:flat|  Next variant
+variant_key shortcuts label role:key center|CTRL + SHIFT + V
+- shortcuts stretch
+- shortcuts label role:divider height:24 width:1
+test_overlay shortcuts button secondary icon role:flat|  Toggle overlay
+toggle_label shortcuts label role:key center|O
+scroll generalpage scroll role:card width:362
+controls scroll v role:inner pad:22,19,22,19 gap:13
+ctrlhead controls h
+- ctrlhead label role:sectionTitle|Display
+- ctrlhead stretch
+reset_view ctrlhead button secondary icon role:flat|  Reset
+- controls label role:field|Monitor
+monitor_index controls combo
+pickrow controls h
+- pickrow label role:field|Position
+- pickrow stretch
+position_name pickrow label role:muted
+corner controls picker height:170
+line controls label height:1
+@slider controls|opacity
+@slider controls|size
+more controls button secondary icon|  Advanced settings
+advanced controls v gap:10
+@slider advanced|zoom
+@slider advanced|corner_radius
+@slider advanced|animation_speed
+rotate_with_minimap advanced toggle|Minimap rotation ready
+show_test advanced button secondary|Show test overlay
+- controls stretch
+sidebar generalpage v role:card width:362 pad:18 gap:10
+libhead sidebar h
+- libhead label role:sectionTitle stretch:1|Map library
+hide libhead button secondary|Done
+filter sidebar entry|Search maps
+maps sidebar list stretch:1
+actions sidebar h
+add actions button|Add map
+reload_maps actions button secondary|Reload
+folder sidebar button secondary|Open folder
+hens sidebar button secondary|Update Hens maps
+site sidebar button secondary role:flat|Hens333 callouts  ·  Art by Lethia
+streakpage stack v gap:18
+- streakpage label role:title|Escape streak
+streakrow streakpage h gap:22 stretch:1
+streakcard streakrow v role:card pad:28 gap:16 stretch:1
+- streakcard label role:sectionTitle|Streak tracker
+show_streak streakcard toggle|Show streak under the map
+- streakcard label role:muted|Current lobby code
+lobby_code streakcard entry readonly|No active lobby
+counter streakcard h
+- counter label role:muted|Current streak
+streak counter spin
+plus counter button|+1
+minus counter button secondary|-1
+reset counter button secondary|Reset
+- streakcard stretch
+online streakrow v role:card pad:24 gap:10 stretch:1
+- online label role:sectionTitle|Online Lobby
+sync_enabled online toggle|Sync this streak with friends
+- online label role:muted|Lobby code
+code_row online h
+code code_row entry stretch:1|7G4K
+copy code_row button secondary|Copy
+members online v role:darkCard pad:10,8,10,8 gap:5
+- members label role:muted|Players
+member0 members label role:muted|(Empty Slot)
+member1 members label role:muted|(Empty Slot)
+member2 members label role:muted|(Empty Slot)
+member3 members label role:muted|(Empty Slot)
+lobby_actions online h
+create lobby_actions button|Create Lobby
+join lobby_actions button secondary|Join Lobby
+push lobby_actions button secondary|Sync Now
+leave online button secondary|Leave Lobby
+syncstatus online label role:muted wrap|Online sync idle.
+- online stretch
+ocrwrap stack v gap:18
+- ocrwrap label role:title|Map detection
+ocrpage ocrwrap h gap:22 stretch:1
+detect ocrpage v role:card stretch:1 pad:24 gap:16
+- detect label role:sectionTitle|Recognition
+performance_mode detect toggle|Performance mode
+fallback_template_matching detect toggle|Fallback template matching
+@slider detect|confidence_threshold
+auto detect toggle|Automatic map detection
+- detect stretch
+ocr ocrpage v role:card stretch:2 pad:20 gap:8
+- ocr label role:sectionTitle|OCR Scan Region
+auto_ocr_region ocr toggle|Auto position from screen resolution
+coords ocr h gap:10
+col0 coords v gap:10
+col1 coords v gap:10
+col2 coords v gap:10
+col3 coords v gap:10
+- col0 label role:muted|Left
+- col1 label role:muted|Top
+- col2 label role:muted|Width
+- col3 label role:muted|Height
+r0 col0 entry
+r1 col1 entry
+r2 col2 entry
+r3 col3 entry
+calculate ocr button secondary|Auto Calculate Region
+box ocr button|Show OCR Scan Box
+- ocr label role:muted|Tesseract executable
+tessrow ocr h
+tesseract_cmd tessrow entry stretch:1
+find tessrow button secondary|Find
+browse tessrow button secondary|Browse
+- ocr label role:muted|Tesseract search output
+search ocr log minh:64 stretch:1
+result ocr log minh:76 stretch:1|Run a live OCR test while the map name is visible in game.
+ocrbuttons ocr h
+test ocrbuttons button secondary|Test OCR Now
+force_update_map ocrbuttons button|Force Update Map
+keypage stack v gap:18
+- keypage label role:title|Hotkeys
+keys keypage v role:card pad:26 gap:15
+key0 keys h
+- key0 label stretch:1|Toggle overlay
+key_toggle_overlay key0 entry stretch:1
+key1 keys h
+- key1 label stretch:1|Reload maps
+key_reload_maps key1 entry stretch:1
+key2 keys h
+- key2 label stretch:1|Cycle variant
+key_cycle_variant key2 entry stretch:1
+key3 keys h
+- key3 label stretch:1|Force map menu
+key_force_select key3 entry stretch:1
+key4 keys h
+- key4 label stretch:1|Force OCR map update
+key_force_update_map key4 entry stretch:1
+apply keys button|Apply Hotkeys
+legacy keys button secondary|Use F9 for variants and F10 for OCR
+keystatus keys label role:muted
+- keypage stretch
+settingswrap stack v gap:18
+- settingswrap label role:title|Settings
+settingspage settingswrap h gap:22
+settings settingspage v role:card pad:26 gap:14 stretch:1
+- settings label role:sectionTitle|License
+- settings label role:muted|License key
+licrow settings h
+license_key licrow entry readonly stretch:1
+copy_key licrow button secondary|Copy
+rowAccess settings h
+- rowAccess label role:muted stretch:1|Access
+Access rowAccess label right
+rowExpiration settings h
+- rowExpiration label role:muted stretch:1|Expiration
+Expiration rowExpiration label right
+rowRemaining settings h
+- rowRemaining label role:muted stretch:1|Remaining
+Remaining rowRemaining label right
+rowDevices settings h
+- rowDevices label role:muted stretch:1|Devices
+Devices rowDevices label right
+activate settings button secondary|Activate license online
+- settings stretch
+profiles settingspage v role:card pad:26 gap:14 stretch:1
+- profiles label role:sectionTitle|Overlay Profile
+profile profiles combo
+new profiles button secondary|New from current
+import_settings profiles button secondary|Import settings
+watch profiles toggle|Start watcher with Windows
+- profiles label role:sectionTitle|Application
+updates profiles button secondary icon|  Check for updates
+version profiles label role:muted
+- profiles stretch
+- settingswrap stretch
+logpage stack v gap:18
+- logpage label role:title|Activity log
+logs logpage log
+hud - overlay gap:4
+panel hud v role:overlayPanel pad:1 gap:0
+picture panel label center
+hud_streak panel label center height:26
+readout hud label center height:42
+boxwindow - overlay
+boxlabel boxwindow label center|OCR Scan Region
